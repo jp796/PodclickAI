@@ -58,6 +58,65 @@ SLIDE_COUNT = 5
 SLIDE_W, SLIDE_H = 1080, 1350
 POST_HOUR_UTC = 16           # 10am Central
 SCHEDULE_PLATFORMS = ("instagram", "facebook", "gmb")
+
+
+def free_days(booked: "set", start: date, n: int) -> List[date]:
+    """The first n days on or after `start` with nothing already scheduled, so a new
+    approval queues behind what's booked instead of stacking on the same morning."""
+    days, d = [], start
+    while len(days) < n:
+        if d not in booked:
+            days.append(d)
+        d += timedelta(days=1)
+    return days
+
+
+async def booked_days(ghl: Any, loc: str, account_ids: List[str], start: date) -> "set":
+    """Days that already have a scheduled post on any of these accounts ('' on failure:
+    worst case is the old behaviour, never a missed post)."""
+    lister = getattr(ghl, "list_scheduled_dates", None)
+    if lister is None or not account_ids:
+        return set()
+    try:
+        stamps = await lister(loc, account_ids, f"{start.isoformat()}T00:00:00Z",
+                              f"{(start + timedelta(days=120)).isoformat()}T00:00:00Z")
+    except Exception:
+        return set()
+    out = set()
+    for t in stamps:
+        try:
+            out.add(datetime.fromisoformat(str(t).replace("Z", "+00:00")).astimezone(timezone.utc).date())
+        except ValueError:
+            pass
+    return out
+
+
+def pick_accounts(accounts: List[Dict[str, Any]], want_instagram: str = "") -> Tuple[Dict[str, str], List[str]]:
+    """Map platform → GHL account id, plus warnings.
+
+    GHL can hold several Instagram accounts. When `ghl_instagram_account` names one
+    (handle with or without @, or its GHL id) only that one is used; if it isn't
+    connected, Instagram is skipped rather than posting to whichever account GHL
+    happens to list first.
+    """
+    want = (want_instagram or "").strip().lstrip("@").lower()
+    acct: Dict[str, str] = {}
+    notes: List[str] = []
+    for a in accounts:
+        plat = str(a.get("platform") or "").lower()
+        if plat == "google":
+            plat = "gmb"
+        if not plat or a.get("expired") or plat in acct:
+            continue
+        aid = a.get("id") or a.get("_id")
+        if plat == "instagram" and want:
+            name = str(a.get("name") or "").strip().lstrip("@").lower()
+            if want not in (name, str(aid).lower()):
+                continue
+        acct[plat] = aid
+    if want and "instagram" not in acct:
+        notes.append(f"Instagram skipped: @{want} isn't connected (or has expired) in the GHL Social Planner.")
+    return acct, notes
 FORMATS = ("caption", "gmb", "script", "blog")
 LABELS = {"caption": "Carousel caption", "gmb": "Google Business update",
           "script": "Reel script (you film this)", "blog": "Blog post"}
@@ -1152,13 +1211,9 @@ async def commit(ctx, job: Dict[str, Any], edits: Dict[str, Any]) -> Dict[str, A
         ghl = _ghl()
         loc = ctx.location_id
         accounts = await ghl.list_accounts(loc)
-        acct: Dict[str, str] = {}
-        for a in accounts:
-            plat = str(a.get("platform") or "").lower()
-            if plat == "google":
-                plat = "gmb"
-            if plat and not a.get("expired") and plat not in acct:
-                acct[plat] = a.get("id") or a.get("_id")
+        acct, acct_notes = pick_accounts(accounts, str(_reel.base.setting("ghl_instagram_account", "") or ""))
+        for n in acct_notes:
+            ctx.warn(n)
         live = [p for p in SCHEDULE_PLATFORMS if p in acct]
         skipped_platforms = [p for p in SCHEDULE_PLATFORMS if p not in acct]
         if not live:
@@ -1168,8 +1223,10 @@ async def commit(ctx, job: Dict[str, Any], edits: Dict[str, Any]) -> Dict[str, A
         started.write_text("{}")
         scheduled, failed, rows = [], [], []
         first = date.today() + timedelta(days=1)
+        feed_accts = [acct[p] for p in ("instagram", "facebook") if p in acct]
+        days = free_days(await booked_days(ghl, loc, feed_accts, first), first, len(stories))
         for i, s in enumerate(stories):
-            day = first + timedelta(days=i)
+            day = days[i]
             at = datetime(day.year, day.month, day.day, POST_HOUR_UTC, 0, 0, tzinfo=timezone.utc)
             when = at.isoformat().replace("+00:00", "Z")
             # One slideshow video for Instagram + Facebook (GHL keeps only the first image

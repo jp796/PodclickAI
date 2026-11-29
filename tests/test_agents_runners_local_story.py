@@ -972,3 +972,52 @@ def test_fetch_article_skips_google_wrappers_and_swallows_errors(monkeypatch):
     monkeypatch.setattr(ls, "_fetch", boom)
     assert run(ls.fetch_article("https://example.com/a")) == ""
     assert run(ls.fetch_article("https://news.google.com/rss/articles/x")) == ""
+
+
+# ── which Instagram account Story Desk posts to ──
+_ACCTS = [
+    {"id": "g1", "name": "Titan", "platform": "google", "expired": True},
+    {"id": "fb1", "name": "JP Fluellen", "platform": "facebook"},
+    {"id": "ig_old", "name": "jp_fluellen", "platform": "instagram"},
+    {"id": "ig_new", "name": "theaiagentjp", "platform": "instagram"},
+]
+
+
+def test_unset_instagram_setting_keeps_first_connected_account():
+    acct, notes = ls.pick_accounts(_ACCTS, "")
+    assert acct == {"facebook": "fb1", "instagram": "ig_old"} and notes == []
+
+
+def test_instagram_setting_picks_that_handle():
+    for want in ("theaiagentjp", "@TheAIAgentJP", "ig_new"):
+        acct, notes = ls.pick_accounts(_ACCTS, want)
+        assert acct["instagram"] == "ig_new" and acct["facebook"] == "fb1" and notes == []
+
+
+def test_named_instagram_missing_skips_instagram_instead_of_guessing():
+    acct, notes = ls.pick_accounts(_ACCTS, "someone_else")
+    assert "instagram" not in acct and acct["facebook"] == "fb1"
+    assert "@someone_else" in notes[0]
+
+
+# ── new approvals queue behind what's already booked ──
+def test_free_days_skips_booked_mornings():
+    d0 = date(2026, 11, 29)
+    booked = {d0, d0 + timedelta(days=1), d0 + timedelta(days=3)}
+    assert ls.free_days(booked, d0, 3) == [d0 + timedelta(days=2), d0 + timedelta(days=4), d0 + timedelta(days=5)]
+    assert ls.free_days(set(), d0, 2) == [d0, d0 + timedelta(days=1)]
+
+
+def test_booked_days_reads_ghl_schedule_and_survives_errors():
+    class G:
+        async def list_scheduled_dates(self, loc, ids, a, b):
+            return ["2026-11-29T16:00:00.000Z", "2026-12-01T16:00:00.000Z", "junk"]
+
+    class Broken:
+        async def list_scheduled_dates(self, *a):
+            raise RuntimeError("GHL down")
+
+    start = date(2026, 11, 29)
+    assert run(ls.booked_days(G(), "loc", ["ig"], start)) == {date(2026, 11, 29), date(2026, 12, 1)}
+    assert run(ls.booked_days(Broken(), "loc", ["ig"], start)) == set()
+    assert run(ls.booked_days(object(), "loc", ["ig"], start)) == set()
