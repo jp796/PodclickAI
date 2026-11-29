@@ -123,6 +123,20 @@ def no_listings(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_instagram_preference(monkeypatch):
+    """Ignore the machine's GHL_INSTAGRAM_ACCOUNT (.env) so commit tests see the
+    fake accounts as-is; pick_accounts tests pass the preference explicitly."""
+    base = ls._reel.base
+    real = base.setting
+
+    def setting(name, default=None):
+        if name == "ghl_instagram_account":
+            return default
+        return real(name, default)
+    monkeypatch.setattr(base, "setting", setting)
+
+
+@pytest.fixture(autouse=True)
 def fast_slideshow(monkeypatch):
     """Real ffmpeg is exercised once in test_build_slideshow_makes_a_real_vertical_video;
     everywhere else a stub writes a placeholder so the suite stays fast."""

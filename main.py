@@ -78,6 +78,27 @@ async def health_check():
     return {"status": "ok"}
 
 
+def foundation_score_is_fresh(last, now=None, max_age_hours: float = 23) -> bool:
+    """True when the last Foundation score is younger than max_age_hours.
+
+    foundation_scores.computed_at is timestamptz, so Postgres hands back an
+    aware datetime; older rows or other drivers may give a naive one (UTC).
+    Both sides are made aware in UTC before comparing.
+    """
+    import datetime as _dt
+
+    if last is None:
+        return False
+    utc = _dt.timezone.utc
+    if now is None:
+        now = _dt.datetime.now(utc)
+    if last.tzinfo is None:
+        last = last.replace(tzinfo=utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=utc)
+    return last > now - _dt.timedelta(hours=max_age_hours)
+
+
 async def _nightly_foundation_recompute() -> None:
     """
     Nightly cron job — recompute Foundation voice cohesion score.
@@ -89,7 +110,6 @@ async def _nightly_foundation_recompute() -> None:
     (e.g., user triggered manual compute during intake today).
     Only operates on the default location (single-tenant beta setup).
     """
-    import datetime as _dt
     from db.engine import async_session as _async_session
     from sqlalchemy import text as _text
     from config import settings as _settings
@@ -112,8 +132,7 @@ async def _nightly_foundation_recompute() -> None:
                 {"loc": location_id},
             )
             last = row.scalar()
-            cutoff = _dt.datetime.utcnow() - _dt.timedelta(hours=23)
-            if last and last > cutoff:
+            if foundation_score_is_fresh(last):
                 print(
                     f"[foundation.cron] Score fresh (computed {last.isoformat()}) — skipping"
                 )
