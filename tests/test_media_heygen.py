@@ -693,6 +693,10 @@ def test_higgsfield_requirement_is_met_under_either_key_name(monkeypatch):
     from services.agents import jobs
 
     monkeypatch.setattr("services.media.registry.get_provider", lambda cap: object())
+    # config.settings loads .env, which may hold a real key; blank it so only
+    # the env vars set below decide the answer.
+    from config import settings
+    monkeypatch.setattr(settings, "hf_api_key", "")
     for name in ("HIGGSFIELD_API_KEY", "HF_API_KEY"):
         monkeypatch.delenv("HIGGSFIELD_API_KEY", raising=False)
         monkeypatch.delenv("HF_API_KEY", raising=False)
