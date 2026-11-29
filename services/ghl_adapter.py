@@ -312,8 +312,11 @@ class GHLAdapter(SocialService):
         status: Optional[str] = None,
         scheduled_at: Optional[str] = None,
         caption: Optional[str] = None,
+        account_ids: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """Update an existing planner post in place. Returns the stored post.
+
+        `account_ids` moves the post to other connected accounts (same platform).
 
         PUT /social-media-posting/{locationId}/posts/{postId}
 
@@ -364,6 +367,10 @@ class GHLAdapter(SocialService):
             payload["userId"] = settings.ghl_user_id
         if caption is not None:
             payload["summary"] = caption
+        if account_ids is not None:
+            if not account_ids:
+                raise SocialProviderError("account_ids must name at least one account")
+            payload["accountIds"] = list(account_ids)
         if status is not None:
             payload["status"] = status
         else:
@@ -470,6 +477,39 @@ class GHLAdapter(SocialService):
             raise
         except httpx.RequestError as exc:
             raise SocialProviderError(f"Network error uploading media to GHL: {exc}")
+
+    async def list_scheduled_dates(
+        self,
+        location_id: str,
+        account_ids: List[str],
+        from_iso: str,
+        to_iso: str,
+    ) -> List[str]:
+        """Schedule times (ISO, as GHL's displayDate) of posts still waiting to go out
+        on these accounts. POST /social-media-posting/{locationId}/posts/list — GHL
+        422s on an empty `accounts`, so callers must name at least one."""
+        if not account_ids:
+            return []
+        token = self._get_token(location_id)
+        loc   = self._get_location(location_id)
+        url   = f"{_GHL_API_BASE}/social-media-posting/{loc}/posts/list"
+        out: List[str] = []
+        try:
+            async with httpx.AsyncClient(timeout=20) as client:
+                skip = 0
+                while True:
+                    resp = await client.post(url, headers=_ghl_headers(token), json={
+                        "type": "scheduled", "accounts": ",".join(account_ids),
+                        "skip": str(skip), "limit": "50",
+                        "fromDate": from_iso, "toDate": to_iso, "includeUsers": "false"})
+                    _raise_for_status(resp)
+                    posts = ((resp.json() or {}).get("results") or {}).get("posts") or []
+                    out += [p.get("displayDate") or p.get("scheduleDate") or "" for p in posts if not p.get("deleted")]
+                    if len(posts) < 50 or skip >= 500:
+                        return [d for d in out if d]
+                    skip += 50
+        except httpx.RequestError as exc:
+            raise SocialProviderError(f"Network error listing GHL posts: {exc}")
 
     async def list_accounts(
         self,
