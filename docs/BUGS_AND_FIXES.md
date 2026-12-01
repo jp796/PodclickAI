@@ -2690,3 +2690,40 @@ legacy builder's "browse" picker also only listed audio files, so a .mov couldn'
 - Legacy builder `pickFiles` now accepts video (.mov/.mp4/…) and images, matching its drop zone.
 
 **Files:** `main.py`, `pipeline/project_pipeline.py`, `frontend/project.html`, `frontend/index.html`
+
+---
+
+## 2026-11-22 — Caption styles were one basic look; editor swatches did nothing
+
+**Symptom:** Every clip burned in the same captions (Arial caps, yellow spoken word). The clip editor's colour swatches and Bottom/Middle pills changed nothing in the rendered clip.
+
+**Root Cause:** `pipeline/subtitles.py` had a single hard-coded ASS style. The editor swatches only restyled `#caption-overlay`, a preview element that is permanently hidden because captions are burned in by libass; no style was ever sent to the render.
+
+**Fix:**
+- `pipeline/subtitles.py` is now a preset engine: 12 styles in six families (Clean, Executive · Bold, Karaoke, Pop, Highlight Box · Punch, One Word, Sticker, Glow · Editorial · Typewriter), each with an accent colour and Top/Middle/Bottom position. macOS system fonts; libass falls back to a default sans if one is missing. Bottom now sits 22% up on vertical video, above the Shorts/Reels/TikTok buttons. `generate_ass_subtitles(words, w, h, path)` with no style still gives the Bold default.
+- Style lives in `Project.legacy_metadata` (no migration): `caption_style` (episode default, used by Ship It) and `clip_caption_styles[clip_id]` (per-clip override).
+- `generate_ass_for_clip(..., style=)`, `render_all_clips(..., caption_style=)`, `run_ship_it(..., caption_style=)`; the Ship It route reads the episode style.
+- Rerender accepts `caption_style` + `apply_to_episode`; new `GET /api/caption-presets`, `GET/PUT /api/projects/{id}/caption-style`.
+- Editor: preset grid (CSS stand-ins), accent swatches, Top/Middle/Bottom, "Use for every clip in this episode", and **Apply captions** (re-renders the clip; with the box ticked it re-renders every clip in the episode one by one).
+- Highlight Box gotcha: a per-word box needs a second `CapBox` style (BorderStyle 3) on layer 1 with every other word at `\alpha&HFF&`; on one layer the non-active words lose their outline. Typewriter gotcha: the spaces after hidden words must stay transparent too or BorderStyle 3 draws empty boxes.
+
+**Files:** `pipeline/subtitles.py`, `pipeline/project_pipeline.py`, `main.py`, `frontend/project.html`, `docs/API.md`
+
+
+---
+
+## 2026-12-01 — "Line it up" saved the closing time, then crashed before any upload (EP 104 never aired)
+
+**Symptom (JP):** Brandon Cobb's episode (EP 104) was lined up on 2026-07-28 and never reached Buzzsprout or YouTube. The project sat in `scheduled` with no upload, no release-queue entry and no closing posts.
+
+**Reproduced:** `POST /api/projects/{id}/schedule-closing` on the live server returned **500** with `sqlalchemy.exc.MissingGreenlet`, yet `closing_scheduled_at` had been updated. Isolated in a script: after the commit, `inspect(project).expired_attributes == ['updated_at']` and `_project_to_dict(project)` raised.
+
+**Root cause:** `projects.updated_at` has a server-side `onupdate=func.now()`. Any UPDATE expires that attribute even with `expire_on_commit=False`. `_schedule_closing_legacy` called `_project_to_dict(project)` straight after `session.commit()`; reading the expired column triggers a lazy load outside the async greenlet. The exception fires after the closing time is saved and before the three background tasks (guest statuses, closing posts, distribution) are spawned, so the episode looks scheduled and nothing ever uploads. The page showed "Closing failed" while the data said scheduled.
+
+**Fix:** `await session.refresh(project)` between the commit and the serializer. It was the only commit-then-serialize site in `main.py` without a refresh.
+
+**Verified:** script reproduction passes with the refresh; full suite 1053 passed; live route returned 200 for EP 104 and started distribution.
+
+**Not done:** no automated regression test (needs a database fixture). No alarm yet for an episode past its closing time with no upload; that check belongs on the Walk-through.
+
+**Files:** `main.py`, `docs/BUGS_AND_FIXES.md`

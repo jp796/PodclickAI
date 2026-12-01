@@ -4659,6 +4659,10 @@ async def _schedule_closing_legacy(project_id: str, request: Request):
         project.wizard_step = 4
 
         await session.commit()
+        # updated_at has a server-side onupdate, so the UPDATE expires it. Reading it
+        # in the serializer without a refresh raises MissingGreenlet — the route then
+        # 500s AFTER saving the closing time and BEFORE any upload starts.
+        await session.refresh(project)
         project_data = _project_to_dict(project)
 
     closing_at_ts = closing_at.timestamp()
