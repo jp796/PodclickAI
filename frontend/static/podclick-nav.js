@@ -87,7 +87,8 @@
     ]},
     { section: 'Grow', icon: 'trending-up', items: [
       { href: '/youtube-studio', label: 'Scout',        icon: 'binoculars' },
-      { href: '/agents',         label: 'Crew',         icon: 'users' }
+      { href: '/agents',         label: 'Crew',         icon: 'users' },
+      { href: '/analytics',      label: 'Analytics',    icon: 'chart-column' }
     ]},
     { section: 'Foundation', icon: 'layers', items: [
       { href: '/foundation',     label: 'Foundation',   icon: 'brick-wall' },

@@ -3,10 +3,10 @@ task: "Phase 3A — Brick the Foreman: Trust Model, Permit Ladder, Walk-Through,
 project: PodClick
 effort: E3
 phase: VERIFY
-progress: 24/63
+progress: 36/76
 mode: algorithm
 started: "2026-05-27"
-updated: "2026-09-25"
+updated: "2026-12-01"
 ---
 
 ## Problem
@@ -62,6 +62,24 @@ Polish the existing PodClick home, project library, and episode workflow without
 Build the Brick the Foreman subsystem: 5 new DB tables + User.timezone field, BrickAgent service with daily 4am planning cron, walk-through dashboard, punch list approve/reject UI, permit tier screen, and memory CRUD backend — all verified against 9 gates before phase is closed.
 
 ## Criteria
+
+### December 1 — self-hosted feed test show + analytics panel
+
+Goal: PodClick can publish a test show as its own RSS feed (local disk now, Cloudflare R2 once credentials exist) alongside the live Buzzsprout show, and shows an Analytics panel built from daily Buzzsprout play-count readings. Nothing changes for the live show.
+
+- [x] ISC-64: `services/hosting` feed, store, and storage tests pass.
+- [x] ISC-65: `scripts/seed_test_show.py` produces a `podclick-test` feed that `validate_feed` accepts.
+- [x] ISC-66: Seed script run twice leaves exactly one show and one episode.
+- [x] ISC-67: `GET /hosting/public/podclick-test/feed.xml` returns 200 with an RSS content type.
+- [x] ISC-68: A `Range: bytes=0-99` request on the episode MP3 returns 206 with 100 bytes.
+- [x] ISC-69: Analytics data-layer tests pass, including exact 7-day and 30-day deltas.
+- [x] ISC-70: `GET /api/analytics/summary` returns the contract shape on a live local server.
+- [x] ISC-71: `/analytics` renders in real Chrome with tiles, table, and spot-value card.
+- [x] ISC-72: Whole test suite passes with the new files included.
+- [x] ISC-73: Anti: no Buzzsprout write endpoint is called by any new code.
+- [x] ISC-74: Anti: no redirect or `itunes:new-feed-url` is emitted for the live show.
+- [x] ISC-75: Anti: no secret value appears in the diff.
+- [DEFERRED-VERIFY] ISC-76: Test feed plays in Apple Podcasts by URL from a public R2 address (needs JP's R2 bucket and keys; follow-up R2-CUTOVER-1).
 
 ### September 25 SaaS follow-up
 
@@ -204,6 +222,20 @@ September upgrade ownership: `ui_polish` owns home/shared CSS (ISC-34–36); `pr
   criterion now: ISC-59, ISC-61, and ISC-63 block customer launch; ISC-55 verifies the immediate perimeter.
 
 ## Verification
+
+### December 1 — self-hosted feed + analytics (12/12 local; ISC-76 deferred)
+
+- ISC-64, 69, 72: `venv/bin/python -m pytest tests -q` → **1053 passed** (29 hosting-core/analytics + 7 route tests included).
+- ISC-65, 66: `scripts/seed_test_show.py` run twice → "Validation: OK"; second run "already exists" for show and episode; one show file, one MP3 on disk.
+- ISC-67: `curl -i :8766/hosting/public/podclick-test/feed.xml` → 200, `application/rss+xml; charset=utf-8`.
+- ISC-68: `Range: bytes=0-99` on the MP3 → `206`, 100 bytes; `%2e%2e` traversal → 404.
+- ISC-70: live `/api/analytics/summary` returned all contract keys from a real Buzzsprout reading (175 episodes, 893 downloads).
+- ISC-71: Interceptor (real Chrome) on `/analytics` → tiles, table, spot-value card, hosted show; no failed requests. `docs/verification/2026-12-01/analytics.png`.
+- ISC-73: only Buzzsprout call is a GET in `services/hosting/analytics.py`; grep for write verbs empty.
+- ISC-74: grep for `new-feed-url` / redirect in new code empty.
+- ISC-75: secret-pattern grep over the diff empty.
+- ISC-76: DEFERRED — needs an R2 bucket and keys (R2-CUTOVER-1).
+- Not invoked: advisor second-opinion call. Verified on port 8766 with automation off; the live server on 8765 was not restarted.
 
 ### SaaS follow-up — foundation shipped, full launch incomplete
 

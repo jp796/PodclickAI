@@ -37,3 +37,4 @@ interceptor-screenshot-*.png
 *_token.json
 *client_secret*.json
 service_account*.json
+.claude/worktrees/

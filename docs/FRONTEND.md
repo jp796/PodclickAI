@@ -627,3 +627,21 @@ Month / Week / List views with a month-navigation header, bucket filter chips, s
 | `renderAgenda(posts)` | Phone (<768px) agenda list |
 
 Status chips: draft = dashed outline, scheduled = clock, publishing = animated ring, published = check, failed = red alert. Posts with no bucket (new drafts) get a neutral border and are not counted in any chip. Pinned by `tests/test_calendar_page.py`.
+
+
+## December 1 — analytics.html (`/analytics`)
+
+Static page, same includes as `agents.html`. Reads `GET /api/analytics/summary`; every server string is set with `textContent`.
+
+| Function | Purpose |
+|---|---|
+| `load()` / `api(path, opts)` | Fetch the summary and call `render()`; shared fetch helper that checks the HTTP result |
+| `render()` | Fill tiles, notices, and call the four section renderers |
+| `setTile(id, value)` / `notice(msg)` | Headline tiles ("needs more days" when a 7d/30d value is null) and the reading-count notice |
+| `renderTrend()` | Inline SVG line of total plays by reading day (needs two days) |
+| `renderTable()` | Episode table, sortable by header click; default newest first; scrolls inside a 520px wrapper |
+| `renderSponsor()` | "What a spot is worth" card from `sponsor_value` |
+| `renderShows()` | Self-hosted shows: feed URL copy field, TEST badge, Publish and Validate buttons |
+| `fmt`, `money`, `day`, `isNum`, `el` | Formatting and DOM helpers |
+
+State: `state = {data, sortKey, sortDir}`. "Take a reading now" POSTs `/api/analytics/snapshot` (a Buzzsprout GET only) and reloads.

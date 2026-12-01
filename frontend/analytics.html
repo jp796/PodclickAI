@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <link rel="stylesheet" href="/podclick-design.css?v=20261004-1">
+  <meta charset="UTF-8" />
+  <link rel="icon" href="/static/podclick-mark.png" type="image/png">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analytics · PodClickAI</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { min-height: 100%; }
+    body { font-family: var(--font-body); background: var(--bg); color: var(--text-pri); min-height: 100vh; overflow-x: hidden; }
+    button { font-family: inherit; color: inherit; cursor: pointer; }
+    a { color: var(--orange-hi); }
+    .hidden { display: none !important; }
+    .content-area { max-width: 1400px; width: 100%; margin: 0 auto; padding: 28px 24px; }
+    .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+    .page-head h1 { font-family: var(--font-display); font-size: 34px; font-weight: 700; letter-spacing: .02em; }
+    .sub { color: var(--text-sec); font-size: 14px; margin-top: 4px; }
+    .btn { padding: 9px 16px; border: 1px solid var(--border-lit); border-radius: var(--radius); background: var(--bg-card);
+      font-family: var(--font-cond); font-size: 14px; letter-spacing: .04em; text-transform: uppercase; }
+    .btn:hover:not(:disabled) { border-color: var(--border-hot); background: var(--orange-mist); }
+    .btn.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .btn:focus-visible, th button:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+    .notice { border: 1px solid var(--border-hot); background: var(--orange-mist); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 20px; font-size: 14px; }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 24px; }
+    .tile, .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+    .tile .k { font-family: var(--font-cond); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-sec); }
+    .tile .v { font-family: var(--font-display); font-size: 32px; font-weight: 700; margin-top: 6px; }
+    .tile .v.na { font-size: 16px; color: var(--text-sec); font-family: var(--font-body); font-weight: 400; }
+    .card { margin-bottom: 24px; }
+    .card h2 { font-family: var(--font-display); font-size: 20px; letter-spacing: .02em; margin-bottom: 12px; }
+    .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+    @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+    #trend svg { width: 100%; height: 220px; display: block; }
+    .table-wrap { overflow: auto; max-height: 520px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    td.t { white-space: normal; }
+    th button { background: none; border: 0; font-family: var(--font-cond); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-sec); }
+    th button[aria-sort] { color: var(--orange-hi); }
+    .num { text-align: right; font-family: var(--font-mono); }
+    .na { color: var(--text-sec); }
+    dl.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 14px; }
+    dl.kv dt { color: var(--text-sec); }
+    dl.kv dd { font-family: var(--font-mono); }
+    .note { color: var(--text-sec); font-size: 13px; margin: 8px 0 12px; }
+    .show { border-top: 1px solid var(--border); padding: 12px 0; }
+    .show:first-child { border-top: 0; padding-top: 0; }
+    .show-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; font-weight: 600; }
+    .tag { font-family: var(--font-cond); font-size: 11px; letter-spacing: .08em; padding: 2px 8px; border-radius: var(--radius); border: 1px solid var(--border-lit); color: var(--text-sec); }
+    .tag.test { border-color: var(--yellow); color: var(--yellow); }
+    .copy-row { display: flex; gap: 8px; margin-bottom: 8px; }
+    .copy-row input { flex: 1; min-width: 0; background: var(--bg-inset); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text-pri); padding: 8px 10px; font-family: var(--font-mono); font-size: 13px; }
+    .row-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .result { font-size: 13px; color: var(--text-sec); }
+    .result.bad { color: var(--red); }
+    .result.good { color: var(--green-hi); }
+  </style>
+  <script src="/static/podclick-nav.js?v=20261004-1" defer></script>
+</head>
+<body>
+<main class="content-area">
+  <div class="page-head">
+    <div>
+      <h1>Analytics</h1>
+      <div class="sub">How many people are listening, and what a sponsor spot is worth.</div>
+    </div>
+    <div class="row-actions">
+      <span class="result" id="reading-status"></span>
+      <button type="button" class="btn primary" id="take-reading">Take a reading now</button>
+    </div>
+  </div>
+
+  <div class="notice hidden" id="notice"></div>
+
+  <section class="tiles" aria-label="Headline numbers">
+    <div class="tile"><div class="k">Total plays</div><div class="v" id="t-total">n/a</div></div>
+    <div class="tile"><div class="k">Last 7 days</div><div class="v" id="t-7d">n/a</div></div>
+    <div class="tile"><div class="k">Last 30 days</div><div class="v" id="t-30d">n/a</div></div>
+    <div class="tile"><div class="k">Episodes</div><div class="v" id="t-eps">n/a</div></div>
+    <div class="tile"><div class="k">Median plays per episode</div><div class="v" id="t-median">n/a</div></div>
+  </section>
+
+  <section class="card">
+    <h2>Total plays by day</h2>
+    <div id="trend"></div>
+  </section>
+
+  <section class="card">
+    <h2>Episodes</h2>
+    <div class="table-wrap">
+      <table id="ep-table">
+        <thead><tr>
+          <th><button type="button" data-key="episode_number">#</button></th>
+          <th><button type="button" data-key="title">Title</button></th>
+          <th><button type="button" data-key="published_at">Published</button></th>
+          <th class="num"><button type="button" data-key="total_plays">Total</button></th>
+          <th class="num"><button type="button" data-key="plays_7d">7d</button></th>
+          <th class="num"><button type="button" data-key="plays_30d">30d</button></th>
+        </tr></thead>
+        <tbody id="ep-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>What a spot is worth</h2>
+      <div id="sponsor"></div>
+    </section>
+    <section class="card">
+      <h2>Self-hosted shows</h2>
+      <div id="shows"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var NA = 'n/a';
+  var NEEDS = 'needs more days';
+  var state = { data: null, sortKey: 'published_at', sortDir: -1 };
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+  function isNum(v) { return typeof v === 'number' && isFinite(v); }
+  function fmt(v) { return isNum(v) ? Math.round(v).toLocaleString() : NA; }
+  function money(v) { return isNum(v) ? '$' + v.toFixed(2) : NA; }
+  function day(s) { return s ? String(s).slice(0, 10) : NA; }
+
+  function setTile(id, v, fallback) {
+    var n = $(id);
+    var ok = isNum(v);
+    n.textContent = ok ? fmt(v) : (fallback || NA);
+    n.classList.toggle('na', !ok);
+  }
+
+  function notice(msg) {
+    var n = $('notice');
+    n.textContent = msg || '';
+    n.classList.toggle('hidden', !msg);
+  }
+
+  function render(d) {
+    state.data = d;
+    var totals = d.totals || {};
+    var days = d.snapshot_days || 0;
+    var short = days < 2;
+    if (!d.configured && !days) notice('Buzzsprout isn\'t hooked up yet. Add the Buzzsprout API key and podcast ID, then take a reading.');
+    else if (!days) notice('No readings yet. Take a reading now, then one comes in every morning.');
+    else if (days === 1) notice('One reading so far. 7-day and 30-day numbers fill in as daily readings stack up.');
+    else notice('');
+
+    setTile('t-total', days ? totals.total_plays : null);
+    setTile('t-7d', totals.plays_7d, days ? NEEDS : NA);
+    setTile('t-30d', totals.plays_30d, days ? NEEDS : NA);
+    setTile('t-eps', days ? totals.episodes : null);
+    setTile('t-median', days ? (d.per_episode || {}).median : null);
+
+    renderTrend(d.trend || []);
+    renderTable();
+    renderSponsor(d.sponsor_value || {});
+    renderShows((d.hosting || {}).shows || [], (d.hosting || {}).storage);
+  }
+
+  function renderTrend(trend) {
+    var box = $('trend');
+    box.textContent = '';
+    var pts = trend.filter(function (t) { return isNum(t.total_plays); });
+    if (pts.length < 2) {
+      box.appendChild(el('p', 'note', pts.length ? 'One reading so far. The line draws once there are two days.' : 'No readings yet.'));
+      return;
+    }
+    var NS = 'http://www.w3.org/2000/svg';
+    var W = 800, H = 220, P = { l: 56, r: 12, t: 12, b: 28 };
+    var vals = pts.map(function (p) { return p.total_plays; });
+    var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+    if (max === min) { max += 1; min = Math.max(0, min - 1); }
+    function x(i) { return P.l + (W - P.l - P.r) * (i / (pts.length - 1)); }
+    function y(v) { return P.t + (H - P.t - P.b) * (1 - (v - min) / (max - min)); }
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Total plays from ' + day(pts[0].day) + ' to ' + day(pts[pts.length - 1].day));
+    function line(x1, y1, x2, y2, stroke) {
+      var l = document.createElementNS(NS, 'line');
+      l.setAttribute('x1', x1); l.setAttribute('y1', y1); l.setAttribute('x2', x2); l.setAttribute('y2', y2);
+      l.setAttribute('stroke', stroke); l.setAttribute('stroke-width', '1');
+      svg.appendChild(l);
+    }
+    function label(tx, ty, text, anchor) {
+      var t = document.createElementNS(NS, 'text');
+      t.setAttribute('x', tx); t.setAttribute('y', ty); t.setAttribute('fill', 'var(--text-sec)');
+      t.setAttribute('font-size', '11'); t.setAttribute('text-anchor', anchor || 'start');
+      t.textContent = text;
+      svg.appendChild(t);
+    }
+    [min, (min + max) / 2, max].forEach(function (v) {
+      line(P.l, y(v), W - P.r, y(v), 'var(--border)');
+      label(P.l - 6, y(v) + 4, fmt(v), 'end');
+    });
+    label(P.l, H - 8, day(pts[0].day), 'start');
+    label(W - P.r, H - 8, day(pts[pts.length - 1].day), 'end');
+    var path = document.createElementNS(NS, 'polyline');
+    path.setAttribute('points', pts.map(function (p, i) { return x(i) + ',' + y(p.total_plays); }).join(' '));
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'var(--orange)');
+    path.setAttribute('stroke-width', '2');
+    path.setAttribute('vector-effect', 'non-scaling-stroke');
+    svg.appendChild(path);
+    pts.forEach(function (p, i) {
+      var c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', x(i)); c.setAttribute('cy', y(p.total_plays)); c.setAttribute('r', '3');
+      c.setAttribute('fill', 'var(--orange-hi)');
+      var tt = document.createElementNS(NS, 'title');
+      tt.textContent = day(p.day) + ': ' + fmt(p.total_plays) + ' plays' + (isNum(p.delta) ? ' (+' + fmt(p.delta) + ')' : '');
+      c.appendChild(tt);
+      svg.appendChild(c);
+    });
+    box.appendChild(svg);
+  }
+
+  function renderTable() {
+    var d = state.data || {};
+    var rows = (d.episodes || []).slice();
+    var key = state.sortKey, dir = state.sortDir;
+    rows.sort(function (a, b) {
+      var va = a[key], vb = b[key];
+      if (va === null || va === undefined) return 1;
+      if (vb === null || vb === undefined) return -1;
+      if (typeof va === 'string') return dir * va.localeCompare(vb);
+      return dir * (va - vb);
+    });
+    var body = $('ep-body');
+    body.textContent = '';
+    if (!rows.length) {
+      var tr = el('tr'), td = el('td', 'na', 'No episodes in the readings yet.');
+      td.colSpan = 6; tr.appendChild(td); body.appendChild(tr);
+    }
+    var short = (d.snapshot_days || 0) < 2;
+    rows.forEach(function (r) {
+      var tr = el('tr');
+      tr.appendChild(el('td', 'num', isNum(r.episode_number) ? r.episode_number : NA));
+      tr.appendChild(el('td', 't', r.title || NA));
+      tr.appendChild(el('td', null, day(r.published_at)));
+      tr.appendChild(el('td', 'num', fmt(r.total_plays)));
+      [r.plays_7d, r.plays_30d].forEach(function (v) {
+        tr.appendChild(el('td', 'num' + (isNum(v) ? '' : ' na'), isNum(v) ? fmt(v) : (short ? NEEDS : NA)));
+      });
+      body.appendChild(tr);
+    });
+    document.querySelectorAll('#ep-table th button').forEach(function (b) {
+      if (b.dataset.key === key) b.setAttribute('aria-sort', dir > 0 ? 'ascending' : 'descending');
+      else b.removeAttribute('aria-sort');
+    });
+  }
+
+  function renderSponsor(s) {
+    var box = $('sponsor');
+    box.textContent = '';
+    if (!isNum(s.basis_downloads)) {
+      box.appendChild(el('p', 'note', 'Needs readings before there\'s a number to price against.'));
+      return;
+    }
+    if (s.basis_note) box.appendChild(el('p', 'note', s.basis_note));
+    var dl = el('dl', 'kv');
+    function kv(k, v) { dl.appendChild(el('dt', null, k)); dl.appendChild(el('dd', null, v)); }
+    var cpm = s.cpm || {}, pe = s.per_episode || {};
+    kv('Basis downloads', fmt(s.basis_downloads));
+    kv('CPM rates', 'pre ' + money(cpm.preroll) + ' / mid ' + money(cpm.midroll) + ' / post ' + money(cpm.postroll));
+    kv('Pre-roll, per episode', money(pe.preroll));
+    kv('Mid-roll, per episode', money(pe.midroll));
+    kv('Post-roll, per episode', money(pe.postroll));
+    kv('Per month', money(s.per_month));
+    box.appendChild(dl);
+  }
+
+  function renderShows(shows, storage) {
+    var box = $('shows');
+    box.textContent = '';
+    if (!shows.length) {
+      box.appendChild(el('p', 'note', 'No self-hosted shows framed up yet.'));
+      return;
+    }
+    shows.forEach(function (s) {
+      var wrap = el('div', 'show');
+      var head = el('div', 'show-head');
+      head.appendChild(el('span', null, s.title || s.slug));
+      head.appendChild(el('span', 'tag', (storage || 'local').toUpperCase()));
+      if (s.is_test) head.appendChild(el('span', 'tag test', 'TEST'));
+      wrap.appendChild(head);
+      var row = el('div', 'copy-row');
+      var input = el('input');
+      input.readOnly = true;
+      input.value = s.feed_url || '';
+      input.setAttribute('aria-label', 'Feed URL for ' + (s.title || s.slug));
+      var copy = el('button', 'btn', 'Copy');
+      copy.type = 'button';
+      copy.addEventListener('click', function () {
+        input.select();
+        var done = function () { copy.textContent = 'Copied'; setTimeout(function () { copy.textContent = 'Copy'; }, 1500); };
+        if (navigator.clipboard) navigator.clipboard.writeText(input.value).then(done, function () { document.execCommand('copy'); done(); });
+        else { document.execCommand('copy'); done(); }
+      });
+      row.appendChild(input); row.appendChild(copy);
+      wrap.appendChild(row);
+      var actions = el('div', 'row-actions');
+      var pub = el('button', 'btn', 'Publish');
+      var val = el('button', 'btn', 'Validate');
+      pub.type = val.type = 'button';
+      var out = el('span', 'result');
+      var slug = encodeURIComponent(s.slug);
+      pub.addEventListener('click', function () {
+        pub.disabled = true; out.className = 'result'; out.textContent = 'Publishing...';
+        api('/api/hosting/shows/' + slug + '/publish', 'POST').then(function (r) {
+          out.className = 'result good';
+          out.textContent = 'Published ' + fmt(r.episode_count) + ' episodes.';
+          if (r.feed_url) input.value = r.feed_url;
+        }, function (e) { out.className = 'result bad'; out.textContent = e.message; })
+          .then(function () { pub.disabled = false; });
+      });
+      val.addEventListener('click', function () {
+        val.disabled = true; out.className = 'result'; out.textContent = 'Checking...';
+        api('/api/hosting/shows/' + slug + '/validate', 'GET').then(function (r) {
+          if (r.valid === null) { out.className = 'result'; out.textContent = 'Feed lives on remote storage. Check it with a feed validator.'; }
+          else if (r.valid) { out.className = 'result good'; out.textContent = 'Feed passes inspection.'; }
+          else { out.className = 'result bad'; out.textContent = (r.errors || []).join(' / ') || 'Feed failed inspection.'; }
+        }, function (e) { out.className = 'result bad'; out.textContent = e.message; })
+          .then(function () { val.disabled = false; });
+      });
+      actions.appendChild(pub); actions.appendChild(val); actions.appendChild(out);
+      wrap.appendChild(actions);
+      box.appendChild(wrap);
+    });
+  }
+
+  function api(url, method) {
+    return fetch(url, { method: method || 'GET', headers: { 'Accept': 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (body) {
+        if (!r.ok) throw new Error(body.detail ? String(body.detail) : 'Request failed (' + r.status + ')');
+        return body;
+      });
+    });
+  }
+
+  function load() {
+    return api('/api/analytics/summary').then(render, function (e) {
+      notice('Couldn\'t load analytics: ' + e.message);
+    });
+  }
+
+  document.querySelectorAll('#ep-table th button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var k = b.dataset.key;
+      if (state.sortKey === k) state.sortDir = -state.sortDir;
+      else { state.sortKey = k; state.sortDir = (k === 'title') ? 1 : -1; }
+      renderTable();
+    });
+  });
+
+  $('take-reading').addEventListener('click', function () {
+    var btn = $('take-reading'), st = $('reading-status');
+    btn.disabled = true; st.className = 'result'; st.textContent = 'Taking a reading...';
+    api('/api/analytics/snapshot', 'POST').then(function (r) {
+      if (r.ok) { st.className = 'result good'; st.textContent = 'Reading logged.'; }
+      else { st.className = 'result bad'; st.textContent = r.error ? String(r.error) : (r.reason ? String(r.reason) : 'Reading didn\'t go through.'); }
+      return load();
+    }, function (e) { st.className = 'result bad'; st.textContent = e.message; })
+      .then(function () { btn.disabled = false; });
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

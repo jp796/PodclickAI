@@ -850,6 +850,10 @@ Notes:    Triggers the same logic as the 4am cron. Useful for manual testing.
 | GET | `/api/projects/{id}/clips` | List clips for project (rendered_url returns /video endpoint, not filesystem path) |
 | GET | `/api/projects/{id}/clips/{clipId}/video` | Stream rendered MP4 for in-browser preview |
 | PATCH | `/api/projects/{id}/clips/{clipId}` | Update clip caption/status/hook_text |
+| POST | `/api/projects/{id}/clips/{clipId}/rerender` | Re-render one clip. Body `{crop_mode, caption_style?, apply_to_episode?}`; `caption_style` = `{preset, accent, position}` is saved as the clip's style (and as the episode default when `apply_to_episode`) |
+| GET | `/api/caption-presets` | Caption style catalogue `{presets:[{id,label,family,description}], default, positions}` |
+| GET | `/api/projects/{id}/caption-style` | Episode caption style + per-clip overrides `{caption_style, clip_caption_styles}` |
+| PUT | `/api/projects/{id}/caption-style` | Set episode caption style `{preset, accent, position}` (unknown values fall back to Bold / #FFD700 / bottom). Used by Ship It; does not re-render existing clips |
 | POST | `/api/projects/{id}/ship-it` | Hero button — trigger full pipeline |
 | POST | `/api/projects/from-upload` | Phase C — upload pre-recorded file → project + transcription |
 | POST | `/api/projects/{id}/schedule-closing` | Step 4 — schedule publish + create posts |
@@ -1127,3 +1131,20 @@ New settings (same rules as the other providers): `HEYGEN_API_KEY`, `HEYGEN_AVAT
 | GET | `/legacy/episode-builder` | Serve `frontend/index.html`, the legacy Episode builder (the `/api/process` family and `/ws/*` paths are unchanged) |
 | GET | `/editor/{vid_id}` | 302 redirect to `/studio`. The Phase 0 editor stub is retired; use `/project/{id}/edit` |
 
+
+## Self-hosted feed and analytics (`routers/hosting.py`)
+
+Mounted with no prefix. Nothing here writes to Buzzsprout; the snapshot route performs a Buzzsprout GET only.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/analytics` | Serve `frontend/analytics.html` |
+| GET | `/api/analytics/summary` | `compute_metrics` over stored snapshots (CPM from `sponsor_cpm_*` settings) plus `configured` (Buzzsprout keys present, boolean) and `hosting {storage, shows}` |
+| POST | `/api/analytics/snapshot` | Run `run_daily_snapshot()` now and return its dict (`{"ok": bool, ...}`) |
+| GET | `/api/hosting/shows` | `{"shows": [...]}` |
+| POST | `/api/hosting/shows` | Create a show. JSON: `slug, title, description, author, owner_email`, optional `language, category, explicit, artwork_path, is_test`. 400 on bad/duplicate slug |
+| GET | `/api/hosting/shows/{slug}` | `{"show": {...}, "episodes": [...]}`; 404 if missing |
+| POST | `/api/hosting/shows/{slug}/episodes` | JSON: `title, description, audio_path` (must resolve inside repo `data/`, else 400), optional `pub_date, episode_number` |
+| POST | `/api/hosting/shows/{slug}/publish` | Build and write the feed; returns `{feed_url, episode_count, bytes, storage, published_at}`; 400 lists validation errors |
+| GET | `/api/hosting/shows/{slug}/validate` | Local storage: `{"valid", "errors", "feed_url"}` from the published `feed.xml`. R2: `{"valid": null, "reason": "remote"}` |
+| GET, HEAD | `/hosting/public/{path}` | Serve `data/hosting/public/<path>`. `feed.xml` as `application/rss+xml; charset=utf-8`, mp3 as `audio/mpeg`. Single byte-range `Range` requests return 206 (implemented in the router; Starlette 0.38 `FileResponse` ignores Range). Traversal outside the public dir returns 404 |

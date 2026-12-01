@@ -106,6 +106,19 @@ class Settings(BaseSettings):
     buzzsprout_api_key: str = Field(default="", description="Buzzsprout API token")
     buzzsprout_podcast_id: str = Field(default="", description="Buzzsprout podcast ID")
 
+    # ── Self-hosted feed + analytics ─────────────────────────────────────────
+    hosting_public_base_url: str = Field(default="", description="Public base URL for self-hosted feeds/audio")
+    r2_account_id: str = Field(default="", description="Cloudflare R2 account ID")
+    r2_access_key_id: str = Field(default="", description="Cloudflare R2 access key ID")
+    r2_secret_access_key: str = Field(default="", description="Cloudflare R2 secret access key")
+    r2_bucket: str = Field(default="", description="Cloudflare R2 bucket name")
+    op3_prefix_enabled: bool = Field(default=False, description="Wrap enclosure URLs with the OP3 prefix")
+    op3_api_token: str = Field(default="", description="OP3 API token")
+    op3_show_uuid: str = Field(default="", description="OP3 show UUID")
+    sponsor_cpm_preroll: float = Field(default=18.0, description="Sponsor CPM, pre-roll (USD)")
+    sponsor_cpm_midroll: float = Field(default=25.0, description="Sponsor CPM, mid-roll (USD)")
+    sponsor_cpm_postroll: float = Field(default=10.0, description="Sponsor CPM, post-roll (USD)")
+
     # ── Telegram ──────────────────────────────────────────────────────────────
     telegram_bot_token: str = Field(default="", description="Telegram bot token")
     telegram_chat_id: str = Field(default="", description="Telegram chat/channel ID")

@@ -52,6 +52,7 @@ from routers.foundation import router as foundation_router  # noqa: E402
 from routers.blueprint import router as blueprint_router  # noqa: E402
 from routers.billing import router as billing_router  # noqa: E402
 from routers.agents import router as agents_router  # noqa: E402  (The Crew, AGENTS_HUB_SPEC §2.4)
+from routers.hosting import router as hosting_router  # noqa: E402  (self-hosted feed + analytics)
 
 # Wave 0b — the two trust-floor primitives. write_audit_log replaces twelve
 # copy-pasted raw-SQL blocks that swallowed every failure with `except: pass`;
@@ -64,6 +65,7 @@ app.include_router(foundation_router, prefix="/api/foundation", tags=["Foundatio
 app.include_router(blueprint_router, prefix="/api/blueprint", tags=["Blueprint"])
 app.include_router(billing_router)
 app.include_router(agents_router, tags=["Crew"])
+app.include_router(hosting_router, tags=["Hosting"])
 
 
 
@@ -264,6 +266,20 @@ async def _startup():
             _local_story_daily,
             CronTrigger(hour=11, minute=0, timezone=pytz.timezone("America/Chicago")),
             id="local_story_daily",
+            replace_existing=True,
+            misfire_grace_time=3600,
+        )
+
+        # ── Analytics daily reading (Buzzsprout GET only) ──────────────────────
+        # Imported at fire time so a missing module can't sink the jobs above.
+        async def _analytics_snapshot():
+            from services.hosting.analytics import run_daily_snapshot
+            return await run_daily_snapshot()
+
+        _brick_scheduler.add_job(
+            _analytics_snapshot,
+            CronTrigger(hour=5, minute=10, timezone=pytz.timezone("America/Chicago")),
+            id="analytics_daily_snapshot",
             replace_existing=True,
             misfire_grace_time=3600,
         )
