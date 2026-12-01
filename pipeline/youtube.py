@@ -16,6 +16,7 @@ Scopes used:
   https://www.googleapis.com/auth/youtube.readonly
 """
 
+from typing import Optional
 import json
 import os
 from pathlib import Path
@@ -34,6 +35,7 @@ SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube.readonly",
     "https://www.googleapis.com/auth/yt-analytics.readonly",   # subscriber activity heatmap
+    "https://www.googleapis.com/auth/youtube.force-ssl",       # edit title/description of uploaded videos
 ]
 
 REDIRECT_URI = "http://localhost:8765/api/youtube/callback"
@@ -98,6 +100,48 @@ def disconnect() -> None:
         TOKEN_FILE.unlink(missing_ok=True)
     except Exception:
         pass
+
+
+def missing_scopes() -> list:
+    """Scopes PodClick needs that the stored token was not granted.
+
+    A token issued before a scope was added keeps working for uploads but cannot
+    use the new permission; /api/youtube/auth uses this to send the owner back
+    through consent instead of reporting "already connected".
+    """
+    try:
+        granted = set(json.loads(TOKEN_FILE.read_text()).get("scopes") or [])
+    except Exception:
+        return list(SCOPES)
+    return [scope for scope in SCOPES if scope not in granted]
+
+
+def update_video_metadata(video_id: str, title: Optional[str] = None,
+                          description: Optional[str] = None) -> dict:
+    """Change the title and/or description of an uploaded video.
+
+    Read-modify-write: videos.update replaces the whole snippet, so tags,
+    category and any untouched field are carried forward from the current video.
+    Needs the youtube.force-ssl scope. Returns {"ok", "title"} or raises.
+    """
+    from googleapiclient.discovery import build
+
+    svc = build("youtube", "v3", credentials=get_credentials(), cache_discovery=False)
+    items = svc.videos().list(part="snippet", id=video_id).execute().get("items") or []
+    if not items:
+        raise RuntimeError("Video not found on the connected channel.")
+    current = items[0]["snippet"]
+    snippet = {
+        "title": title if title is not None else current.get("title", ""),
+        "description": description if description is not None else current.get("description", ""),
+        "tags": current.get("tags", []),
+        "categoryId": current["categoryId"],
+    }
+    if current.get("defaultLanguage"):
+        snippet["defaultLanguage"] = current["defaultLanguage"]
+    svc.videos().update(part="snippet", body={"id": video_id, "snippet": snippet}).execute()
+    after = svc.videos().list(part="snippet", id=video_id).execute()["items"][0]["snippet"]
+    return {"ok": after.get("title") == snippet["title"], "title": after.get("title")}
 
 
 def get_credentials():

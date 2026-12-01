@@ -8315,12 +8315,13 @@ async def youtube_status():
 
 @app.get("/api/youtube/auth")
 async def youtube_auth():
-    from pipeline.youtube import is_configured, is_authorized, token_is_live, disconnect, get_auth_url, get_channel_info
+    from pipeline.youtube import is_configured, is_authorized, token_is_live, disconnect, get_auth_url, get_channel_info, missing_scopes
     # Self-heal: only claim "already connected" if the token can ACTUALLY refresh.
     # A dead token (revoked/expired) is silently cleared so we fall through to a fresh
     # consent flow — no manual disconnect needed.
     if is_authorized():
-        if token_is_live():
+        _yt_live = token_is_live()
+        if _yt_live and not missing_scopes():
             ch = get_channel_info()
             title = ch.get("title", "Your channel")
             return HTMLResponse(
@@ -8328,7 +8329,10 @@ async def youtube_auth():
                 f"<p>Channel: <strong>{title}</strong></p>"
                 f"<p>Return to <a href='/projects'>PodClick</a></p>"
             )
-        disconnect()  # dead token — clear it and reconnect below
+        if not _yt_live:
+            disconnect()  # dead token — clear it and reconnect below
+        # Live token issued before a permission was added: keep it (uploads still
+        # work) and fall through to consent so the new token replaces it.
     if not is_configured():
         return HTMLResponse(
             "<h2>YouTube Setup Required</h2>"

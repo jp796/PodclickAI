@@ -1148,3 +1148,7 @@ Mounted with no prefix. Nothing here writes to Buzzsprout; the snapshot route pe
 | POST | `/api/hosting/shows/{slug}/publish` | Build and write the feed; returns `{feed_url, episode_count, bytes, storage, published_at}`; 400 lists validation errors |
 | GET | `/api/hosting/shows/{slug}/validate` | Local storage: `{"valid", "errors", "feed_url"}` from the published `feed.xml`. R2: `{"valid": null, "reason": "remote"}` |
 | GET, HEAD | `/hosting/public/{path}` | Serve `data/hosting/public/<path>`. `feed.xml` as `application/rss+xml; charset=utf-8`, mp3 as `audio/mpeg`. Single byte-range `Range` requests return 206 (implemented in the router; Starlette 0.38 `FileResponse` ignores Range). Traversal outside the public dir returns 404 |
+
+## YouTube edit permission — 2026-12-01
+
+`pipeline/youtube.py` now requests `youtube.force-ssl` in addition to upload and read access, so PodClick can change the title and description of a video it uploaded (`update_video_metadata(video_id, title=, description=)`, read-modify-write over the snippet). `GET /api/youtube/auth` sends the owner back through Google consent when the stored token is live but was issued before a requested permission existed (`missing_scopes()`); the old token keeps working for uploads until the new one replaces it. A dead token is still cleared first.
