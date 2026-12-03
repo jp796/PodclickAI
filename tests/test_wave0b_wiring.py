@@ -58,9 +58,10 @@ def test_main_has_twelve_audit_call_sites():
     assert len(sites) == 12, f"expected 12 write_audit_log calls, found {len(sites)}"
 
 
-def test_main_has_twentythree_guarded_task_sites():
+def test_main_has_twentyfour_guarded_task_sites():
+    # 24th: the Instagram publisher's startup catch-up (services/ig_queue.run).
     sites = [n for n, name in _calls(REPO / "main.py") if name == "spawn"]
-    assert len(sites) == 23, f"expected 23 spawn calls, found {len(sites)}"
+    assert len(sites) == 24, f"expected 24 spawn calls, found {len(sites)}"
 
 
 def test_every_audit_call_passes_an_action():

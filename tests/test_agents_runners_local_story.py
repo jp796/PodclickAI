@@ -137,6 +137,18 @@ def no_instagram_preference(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def ig_queue_isolated(monkeypatch, tmp_path):
+    """The Meta connector is off unless a test turns it on, and its queue/token
+    files live in tmp — never the machine's data/ folder."""
+    q = ls._ig_queue
+    monkeypatch.setattr(q, "QUEUE_FILE", tmp_path / "ig_queue.json")
+    monkeypatch.setattr(q, "LOCK_FILE", tmp_path / "ig_queue.lock")
+    monkeypatch.setattr(q.meta, "TOKEN_FILE", tmp_path / "meta_instagram.json")
+    monkeypatch.setattr(q.meta, "configured", lambda: False)
+    return q
+
+
+@pytest.fixture(autouse=True)
 def fast_slideshow(monkeypatch):
     """Real ffmpeg is exercised once in test_build_slideshow_makes_a_real_vertical_video;
     everywhere else a stub writes a placeholder so the suite stays fast."""
@@ -309,6 +321,60 @@ def test_approve_uploads_slides_and_schedules_ig_fb_and_gmb(tmp_path, feeds, gen
     assert result["posts_scheduled"] == 3 and result["post_ids"] == ["post-1"]
     assert result["scripts_to_film"][0]["script"].startswith("Hook:")
     assert len(mirrored) == 1
+
+
+@pytest.fixture
+def meta_on(monkeypatch, ig_queue_isolated):
+    monkeypatch.setattr(ig_queue_isolated.meta, "configured", lambda: True)
+    return ig_queue_isolated
+
+
+def _commit_with(monkeypatch, ctx, ghl):
+    async def fake_mirror(loc, rows):
+        return ["post-1"]
+    monkeypatch.setattr(ls, "_ghl", lambda: ghl)
+    monkeypatch.setattr(ls, "_mirror_posts", fake_mirror)
+    return run(ls.commit(ctx, ctx.job(), {}))
+
+
+def test_meta_connected_sends_instagram_to_the_queue_not_ghl(tmp_path, feeds, gen, monkeypatch, meta_on):
+    ghl = FakeGHL()
+    result = _commit_with(monkeypatch, _built(tmp_path), ghl)
+    assert {s["platform"] for s in ghl.scheduled} == {"facebook", "gmb"}     # no Instagram via GHL
+    assert all(s["account_id"] != "acct_instagram" for s in ghl.scheduled)
+    (item,) = meta_on.items()
+    assert item["status"] == "queued" and item["video_url"].endswith("slideshow.mp4")
+    assert item["ai_generated"] is False                                    # photo slideshow: no label
+    assert item["publish_at"] == meta_on._iso(meta_on.publish_time(date.today() + timedelta(days=1)))
+    ig = [s for s in result["scheduled"] if s["platform"] == "instagram"]
+    assert ig and ig[0]["via"] == "meta" and ig[0]["queue_id"] == item["id"]
+    assert result["posts_scheduled"] == 3 and "Meta app" in result["summary"]
+
+
+def test_meta_connected_works_with_no_instagram_in_ghl(tmp_path, feeds, gen, monkeypatch, meta_on):
+    ghl = FakeGHL(platforms=("facebook",))
+    ctx = _built(tmp_path)
+    result = _commit_with(monkeypatch, ctx, ghl)
+    assert len(meta_on.items()) == 1 and result["skipped_platforms"] == ["gmb"]
+    assert not [w for w in ctx.warnings if w.startswith("Instagram")]
+
+
+def test_meta_connected_reel_gets_the_ai_label(tmp_path, feeds, gen, fake_render, monkeypatch, meta_on):
+    ctx = MediaCtx(tmp_path, FakeTTS(), FakeTwin())
+    run(ls.run(ctx, {"market": "Springfield, MO", "stories": 1}))
+    result = _commit_with(monkeypatch, ctx, FakeGHL())
+    (item,) = meta_on.items()
+    assert item["video_url"].endswith("reel.mp4") and item["ai_generated"] is True
+    assert [s["ai_label"] for s in result["scheduled"] if s["platform"] == "instagram"] == [True]
+
+
+def test_meta_queue_days_count_as_booked(tmp_path, feeds, gen, monkeypatch, meta_on):
+    tomorrow = date.today() + timedelta(days=1)
+    meta_on.enqueue(key="other", caption="c", video_url="https://x/v.mp4", ai_generated=False,
+                    publish_at=meta_on.publish_time(tomorrow))
+    _commit_with(monkeypatch, _built(tmp_path), FakeGHL())
+    mine = [i for i in meta_on.items() if i["key"] != "other"]
+    assert mine[0]["publish_at"] == meta_on._iso(meta_on.publish_time(tomorrow + timedelta(days=1)))
 
 
 def test_second_approve_schedules_nothing_new(tmp_path, feeds, gen, monkeypatch):

@@ -268,10 +268,33 @@ async def _startup():
             misfire_grace_time=3600,
         )
 
+        # ── Instagram publisher (JP's own Meta app) ───────────────────────────
+        # The Instagram API can't schedule, so approved Story Desk posts wait in
+        # data/ig_queue.json and go out here, at 10:01 Central (a minute after the
+        # 10:00 slot they're booked for). A Mac asleep at 10 still publishes on wake
+        # (6h grace); anything more than a day late is skipped, not posted. No-op
+        # until the Meta connector is set up.
+        from services import ig_queue as _ig_queue
+        _brick_scheduler.add_job(
+            _ig_queue.run,
+            CronTrigger(hour=10, minute=1, timezone=pytz.timezone("America/Chicago")),
+            id="ig_publisher",
+            replace_existing=True,
+            misfire_grace_time=6 * 3600,
+            coalesce=True,
+            max_instances=1,
+        )
+
         _brick_scheduler.start()
         print("[brick.cron] Daily planning cron registered — fires 04:00 America/Chicago")
         print("[foundation.cron] Nightly score recompute registered — fires 03:00 America/Chicago")
         print("[local_story.cron] Daily local stories registered — fires 11:00 America/Chicago")
+        print("[ig.cron] Instagram publisher registered — fires 10:01 America/Chicago "
+              f"(Meta connector {'on' if _ig_queue.meta.configured() else 'off'})")
+        # Catch up once at startup: publishes anything due today that a restart or a
+        # sleeping Mac missed, and flags any post a crash left mid-publish.
+        spawn(_ig_queue.run(startup=True), name="ig_publisher_startup",
+              on_failure=on_task_failure("ig_publisher_startup"))
     except Exception as _brick_cron_err:
         # A failed cron registration used to print a warning and move on, which is
         # indistinguishable from success in a deployed log. Escalate it: the whole
