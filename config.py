@@ -155,6 +155,9 @@ class Settings(BaseSettings):
     heygen_max_seconds: int = Field(default=600, description="Per-job cap on rendered seconds, enforced before any upload or submit")
     heygen_poll_timeout_s: int = Field(default=3600, description="Give up polling (never resubmit) after this long")
     heygen_base_url: str = Field(default="https://api.heygen.com", description="HeyGen API base")
+    # Instagram via JP's own Meta app (Instagram API with Instagram Login) — services/meta_instagram.py.
+    # Only the seed: the live token is kept (and refreshed) in data/meta_instagram.json.
+    meta_ig_access_token: str = Field(default="", description="Instagram long-lived token from the Meta App Dashboard (seed)")
     # Meta Muse (text + image) — services/media/muse.py. Key from dev.meta.ai; env MODEL_API_KEY or META_MODEL_API_KEY.
     meta_model_api_key: str = Field(default="", validation_alias=AliasChoices("meta_model_api_key", "model_api_key"), description="Meta Model API key (Muse)")
     meta_muse_model: str = Field(default="muse-spark-1.3", description="Muse text model (standard tier)")

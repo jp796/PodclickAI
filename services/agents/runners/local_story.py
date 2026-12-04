@@ -40,6 +40,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from services.agents.contract import AgentResult, CommitPlan, Output, StepError, foundation_tier
 from services.agents.runners import avatar_video as _av
 from services.agents.runners import story_reel as _reel
+from services import ig_queue as _ig_queue
 
 ROUTES: Tuple[str, ...] = ()
 
@@ -57,6 +58,7 @@ MAX_CANDIDATES = 40
 SLIDE_COUNT = 5
 SLIDE_W, SLIDE_H = 1080, 1350
 POST_HOUR_UTC = 16           # 10am Central
+META_ACCOUNT = "meta"         # stands in for a GHL account id when Instagram goes via the Meta app
 SCHEDULE_PLATFORMS = ("instagram", "facebook", "gmb")
 
 
@@ -1212,6 +1214,13 @@ async def commit(ctx, job: Dict[str, Any], edits: Dict[str, Any]) -> Dict[str, A
         loc = ctx.location_id
         accounts = await ghl.list_accounts(loc)
         acct, acct_notes = pick_accounts(accounts, str(_reel.base.setting("ghl_instagram_account", "") or ""))
+        # With JP's own Meta app connected, Instagram never goes through GHL: GHL can't
+        # set Instagram's AI label, so reels would go out unlabeled. It's queued here and
+        # published on the day by services/ig_queue.py.
+        meta_ig = _ig_queue.meta.configured()
+        if meta_ig:
+            acct["instagram"] = META_ACCOUNT
+            acct_notes = [n for n in acct_notes if not n.startswith("Instagram")]
         for n in acct_notes:
             ctx.warn(n)
         live = [p for p in SCHEDULE_PLATFORMS if p in acct]
@@ -1223,8 +1232,11 @@ async def commit(ctx, job: Dict[str, Any], edits: Dict[str, Any]) -> Dict[str, A
         started.write_text("{}")
         scheduled, failed, rows = [], [], []
         first = date.today() + timedelta(days=1)
-        feed_accts = [acct[p] for p in ("instagram", "facebook") if p in acct]
-        days = free_days(await booked_days(ghl, loc, feed_accts, first), first, len(stories))
+        feed_accts = [acct[p] for p in ("instagram", "facebook") if p in acct and acct[p] != META_ACCOUNT]
+        booked = await booked_days(ghl, loc, feed_accts, first)
+        if meta_ig:
+            booked |= _ig_queue.booked_dates()
+        days = free_days(booked, first, len(stories))
         for i, s in enumerate(stories):
             day = days[i]
             at = datetime(day.year, day.month, day.day, POST_HOUR_UTC, 0, 0, tzinfo=timezone.utc)
@@ -1260,6 +1272,24 @@ async def commit(ctx, job: Dict[str, Any], edits: Dict[str, Any]) -> Dict[str, A
                         continue
                 if not caption:
                     continue
+                if plat == "instagram" and meta_ig:
+                    # The reel is the HeyGen twin or a voice-over in the cloned voice:
+                    # realistic AI video/audio, which Meta wants labeled. Slideshows are
+                    # photos and text, so they go out unlabeled.
+                    ai = bool(s.get("reel"))
+                    ig_at = _ig_queue._iso(_ig_queue.publish_time(day))
+                    try:
+                        qid = await _meta_adapter().schedule(
+                            location_id=loc, platform=plat, caption=caption, account_id=META_ACCOUNT,
+                            scheduled_at=ig_at, media_urls=m,
+                            platform_specific={"ai_generated": ai, "job_id": job_id, "story": s.get("n"),
+                                               "dedupe_key": f"{job_id}:{s.get('n')}:instagram"})
+                        scheduled.append({"story": s.get("n"), "platform": plat, "via": "meta",
+                                          "queue_id": qid, "scheduled_at": ig_at, "ai_label": ai})
+                        variants[plat] = (caption, m)
+                    except Exception as exc:
+                        failed.append({"story": s.get("n"), "platform": plat, "error": str(exc)[:200]})
+                    continue
                 try:
                     gid = await ghl.schedule(location_id=loc, platform=plat, caption=caption[:2200],
                                              account_id=acct[plat], scheduled_at=when, media_urls=m or None)
@@ -1292,12 +1322,19 @@ async def commit(ctx, job: Dict[str, Any], edits: Dict[str, Any]) -> Dict[str, A
             "scripts_to_film": [{"story": s.get("n"), "title": s.get("title"), "script": s.get("script")}
                                 for s in stories],
             "blogs": [{"story": s.get("n"), "title": s.get("title"), "blog": s.get("blog")} for s in stories],
-            "summary": (f"{len(scheduled)} posts scheduled in GHL across {len(stories)} stories"
+            "summary": (f"{len(scheduled)} posts scheduled across {len(stories)} stories"
+                        + (" (Instagram via your Meta app, AI label on reels)" if meta_ig else "")
                         + (f"; {len(failed)} failed" if failed else "")
                         + (f"; not connected: {', '.join(skipped_platforms)}" if skipped_platforms else "")),
         }
         _atomic_write_json(done, result)
         return result
+
+
+def _meta_adapter() -> Any:
+    """Instagram via JP's Meta app (a SocialService). A function so tests can swap it."""
+    from services.meta_adapter import meta_adapter
+    return meta_adapter
 
 
 # ── scheduled entry points ───────────────────────────────────────────────────
