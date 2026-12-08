@@ -43,11 +43,16 @@ count, runtime) or download the `podclick-<date>` artifact (MP3, MP4,
 thumbnail, script, research brief). Approve it with **Actions → Success
 Agent Daily episode → Run workflow**, stage `publish`, the episode date.
 
-**Podcast feed (Buzzsprout):** Podclick is already wired to Buzzsprout, so
-the audio goes through it: Podclick → Upload Episode → `episode.mp3` →
-ship it with Podcast feed (Buzzsprout) on. `upload-kit.md` has the exact
-steps and text each day. If the pipeline already posted the video to
-YouTube, turn YouTube off in Podclick for that episode.
+**Podcast feed (Buzzsprout):** Podclick does it. With
+`DAILY_SHOW_PICKUP=true` and `PODCLICK_GCS_BUCKET=<bucket>` in Podclick's
+`.env`, Podclick (running on the iMac) checks the bucket every 5 minutes
+from 4 a.m. Mountain on show days, uploads `episode.mp3` to Buzzsprout as a
+private episode with the title and description from `buzzsprout.json`, and
+lines up the 6:00 a.m. release in its queue (cancel or move it there).
+By hand: open the episode's post on the Content Board → **Ship to
+Buzzsprout**. Podclick must be running for either; if the iMac is off at
+6 a.m., the episode goes out when Podclick is next started and you press
+the button.
 
 ## The schedule in Podclick
 

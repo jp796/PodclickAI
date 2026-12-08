@@ -560,6 +560,7 @@
       <div class="modal-actions">
         <button type="button" class="pc-btn pc-btn--primary" id="btn-ship-it" onclick="shipIt()"><i class="pc-i" data-i="rocket"></i> Publish</button>
         <button type="button" class="pc-btn pc-btn--outline hidden" id="btn-draft-episode" onclick="draftEpisodeFromPost()"><i class="pc-i" data-i="mic"></i> Draft this episode</button>
+        <button type="button" class="pc-btn pc-btn--outline hidden" id="btn-ship-episode" onclick="shipEpisodeFromPost()"><i class="pc-i" data-i="send"></i> Ship to Buzzsprout</button>
         <button type="button" class="pc-btn pc-btn--ghost" onclick="closePostModal()">Close</button>
         <button type="button" class="quiet-danger" id="btn-delete-post" onclick="deletePost()"><i class="pc-i" data-i="trash-2"></i> Delete draft</button>
       </div>
@@ -1212,6 +1213,34 @@ function draftEpisodeFromPost() {
   closePostModal();
   openBriefModal(day || undefined);
 }
+// Pull the day's finished Success Agent Daily episode (built by episode-builder/ on GitHub)
+// from the bucket, put it on Buzzsprout privately and line up its 6:00 a.m. release.
+async function shipEpisodeFromPost(force) {
+  const day = postDateKey(_activePost);
+  if (!day) { toast('This post has no date.', 'error'); return; }
+  const btn = document.getElementById('btn-ship-episode');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/daily-show/pickup', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: day, force: !!force }),
+    });
+    const r = await res.json();
+    if (r.status === 'queued') {
+      toast('On Buzzsprout (private). Releases ' + fmtDateTime(r.release_at) + '.', 'success');
+    } else if (r.status === 'already') {
+      if (confirm('This episode is already on Buzzsprout and lined up. Send it again? Only do this if you deleted the first copy in Buzzsprout.')) return shipEpisodeFromPost(true);
+    } else if (r.status === 'stuck') {
+      if (confirm(r.message + '\n\nSend it again now?')) return shipEpisodeFromPost(true);
+    } else {
+      toast(r.message || r.error || ('Not shipped: ' + r.status), r.status === 'failed' ? 'error' : 'info');
+    }
+  } catch (err) {
+    toast('Could not reach Podclick: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+}
 async function lineUpShowSchedule() {
   try {
     const res = await fetch('/api/calendar/import-show-schedule', {
@@ -1389,6 +1418,7 @@ async function openPostModal(postId) {
     // Lined-up show episodes can be drafted straight from the board.
     const isShowEpisode = data.bucket === 'podcast' && /· Ep \d+ —/.test(data.base_caption || '');
     document.getElementById('btn-draft-episode').classList.toggle('hidden', !isShowEpisode);
+    document.getElementById('btn-ship-episode').classList.toggle('hidden', !isShowEpisode);
 
     switchVariantTab(_activePlatform);
   } catch (e) {

@@ -180,19 +180,33 @@ async function main() {
         "",
         "## Podclick → Buzzsprout (Success Agent Podcast feed)",
         "",
+        "With DAILY_SHOW_PICKUP=true in Podclick's .env, Podclick picks this episode up from the bucket on its own and lines it up for the 6:00 a.m. release (buzzsprout.json has the title and description). By hand:",
+        "",
         "1. Podclick → **Upload Episode** → episode.mp3 (Buzzsprout is audio only). Use the title and description above.",
         "2. Ship it / set the closing for 6:00 a.m. MT with **Podcast feed (Buzzsprout)** on.",
         `3. YouTube: ${config.youtube.refreshToken ? "the pipeline already posts episode.mp4, so turn YouTube OFF in Podclick to avoid a duplicate." : "the pipeline isn't connected to YouTube, so turn YouTube on in Podclick and give it episode.mp4."}`,
         "4. Thumbnail: thumbnail.jpg.",
       ].join("\n"),
     );
-    console.log("→ upload-kit.md");
+    // What Podclick's daily-show pickup reads (services/daily_show_pickup.py).
+    writeFileSync(
+      f("buzzsprout.json"),
+      JSON.stringify(
+        { show: "Success Agent Daily", date, episode: entry.day, title: episodeTitle(script), description: episodeDescription(entry, script, chapters), audio: "episode.mp3", built_at: new Date().toISOString() },
+        null,
+        2,
+      ),
+    );
+    console.log("→ upload-kit.md, buzzsprout.json");
   }
 
   // 6. Release: publish, or upload a draft for review.
   if (want("release")) {
-    if (config.autoPublish) await publish(entry, date, dir);
-    else if (config.bucket) {
+    if (config.autoPublish) {
+      // Podclick's Buzzsprout pickup reads the draft folder, so it goes up either way.
+      if (config.bucket) await uploadDraft(date, dir);
+      await publish(entry, date, dir);
+    } else if (config.bucket) {
       console.log("→ draft upload (PODCLICK_AUTO_PUBLISH is off)");
       const urls = await uploadDraft(date, dir);
       console.log(`  draft ready for review:\n  ${urls.join("\n  ")}\n  approve with: --stage publish --date ${date}`);
@@ -249,7 +263,7 @@ async function publish(entry: CalendarEntry, date: string, dir: string) {
   }
 
   updateMeta(dir, published);
-  console.log("  Podcast feed: ship episode.mp3 to Buzzsprout through Podclick (steps in upload-kit.md).");
+  console.log("  Podcast feed: Podclick ships episode.mp3 to Buzzsprout (automatic with DAILY_SHOW_PICKUP=true; steps in upload-kit.md).");
 }
 
 main().catch((err) => {

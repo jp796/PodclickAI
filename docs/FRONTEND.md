@@ -454,6 +454,7 @@ State: `_briefData` (last generated brief). Button lives in `.head-actions` besi
 | `openBriefModal(dateKey?)` | Now takes an optional `YYYY-MM-DD`; sets `#brief-date` (default today) and calls `loadBriefPlan()` |
 | `loadBriefPlan()` | GET `/api/calendar/show-schedule?date=` → if a show episode is lined up that day, shows it in `#brief-plan`, sets length to 30, stores `_briefPlan`. Silent when there's no schedule |
 | `draftEpisodeFromPost()` | Post modal `#btn-draft-episode` (shown only for podcast posts whose caption has `· Ep N —`): closes the post modal, opens the brief modal on that post's date |
+| `shipEpisodeFromPost(force)` | Post modal `#btn-ship-episode` "Ship to Buzzsprout" (same visibility as Draft this episode): POST `/api/daily-show/pickup` `{date, force}` → toast with the release time; on `already`/`stuck` asks confirm() and retries with force |
 | `lineUpShowSchedule()` | Header `#btn-line-up-show`: dry-run POST `/api/calendar/import-show-schedule` `{dry_run:true}` → confirm() with the count → real POST → toast, jump `_month`/`_weekStart` to the first new episode, reload |
 
 `runDailyBrief()` now also sends `date` from `#brief-date`.

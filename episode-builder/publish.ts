@@ -43,6 +43,7 @@ export const DRAFT_FILES = [
   "episode.mp4",
   "thumbnail.jpg",
   "upload-kit.md",
+  "buzzsprout.json",
   "script.json",
   "transcript.txt",
   "show-notes.md",

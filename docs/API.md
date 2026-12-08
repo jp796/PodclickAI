@@ -979,6 +979,37 @@ Notes:
   Drafts only — nothing is published.
 ```
 
+### Daily-show pickup — finished episode → Buzzsprout (2026-12-08)
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/daily-show/pickup` | Where a day's Success Agent Daily episode stands (`?date=YYYY-MM-DD`, default today in show time) |
+| POST | `/api/daily-show/pickup` | Pull that day's episode from the bucket, upload it to Buzzsprout privately, line up the release |
+
+```json
+GET /api/daily-show/pickup?date=2026-12-14
+Response: { "ok": true, "date", "enabled": bool, "bucket": "https://storage.googleapis.com/<bucket>" | null,
+            "record": { "status": "uploading|uploaded|queued|failed", "title", "attempts",
+                        "buzzsprout_episode_id", "queue_entry_id", "release_at", "error" } | null }
+
+POST /api/daily-show/pickup
+Request:  { "date": "2026-12-14", "force": false }
+Response: { "ok": true|false, "status": "queued|already|not_ready|no_episode|no_bucket|busy|stuck|failed",
+            "date", "message"?, ...record }
+Errors:   400 bad date · 502 when the Buzzsprout upload failed
+Notes:
+  Reads <bucket>/drafts/<date>/buzzsprout.json + episode.mp3 (written by episode-builder/).
+  Uploads with private=true and a blank episode number, then add_to_queue(job_id=
+  "success_agent_daily:<date>", source="automation") at the schedule's publish time (06:00
+  America/Denver) or now+2 min if that passed; the release worker flips it public.
+  Automatic: the release worker calls services/daily_show_pickup.tick() each pass when
+  DAILY_SHOW_PICKUP=true — weekdays with a planned episode, 04:00–11:00 show time, every 5 min
+  until the draft lands, 3 tries on failure. Automatic pickup skips a build whose built_at is
+  more than 8 h before the release (an old test run); the button with force takes it anyway. "uploading" (interrupted) is never retried
+  automatically: force only after checking Buzzsprout. State: data/daily_show_pickups.json.
+  Env: DAILY_SHOW_PICKUP, PODCLICK_GCS_BUCKET or PODCLICK_PUBLIC_BASE_URL.
+```
+
 ### POST /api/studio/re-daily-brief
 ```json
 Request:  { "topic": "", "length_min": 20, "add_to_board": true, "date": "YYYY-MM-DD" }  (all optional)

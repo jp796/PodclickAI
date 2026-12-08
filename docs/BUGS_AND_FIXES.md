@@ -2741,3 +2741,33 @@ and `bun run export-schedule.ts` regenerate the same 65 episodes and 24 bench to
 
 **Files:** `episode-builder/`, `.github/workflows/success-agent-daily.yml`, `.gitignore`,
 `shows/success_agent_daily.json`, `services/show_schedule.py`, `docs/API.md`, `CLAUDE.md`
+
+## 2026-12-08 — Daily-show pickup: the finished episode ships to Buzzsprout on its own
+
+**Ask (JP):** have Podclick grab each morning's Success Agent Daily episode and send it to
+Buzzsprout, instead of downloading the mp3 by hand.
+
+**What shipped:**
+- `services/daily_show_pickup.py`: reads `<bucket>/drafts/<date>/buzzsprout.json` + `episode.mp3`,
+  uploads to Buzzsprout with `private=true` and a blank episode number (the daily show never takes
+  numbers from the interview run), then `add_to_queue()` at 06:00 Mountain (or in 2 minutes if
+  that passed). The existing release worker flips it public. State in `data/daily_show_pickups.json`;
+  an interrupted upload ("uploading") is never retried automatically, so Buzzsprout can't get a
+  duplicate. Automatic pickup also skips a build made more than 8 hours before release
+  (`built_at` in buzzsprout.json), so a test run done days early can't go out at 4 a.m. before
+  that morning's build replaces it.
+- `pipeline/scheduler.py`: the one release worker calls `tick()` after each pass (no second loop).
+  Off unless `DAILY_SHOW_PICKUP=true`; weekdays with a planned episode, 04:00–11:00 show time,
+  every 5 minutes, 3 tries.
+- `pipeline/upload.py`: `episode_number` may be None/0 (field left out).
+- `GET`/`POST /api/daily-show/pickup`; Content Board post modal **Ship to Buzzsprout**.
+- `episode-builder/`: the kit stage writes `buzzsprout.json`; the release stage uploads the draft
+  folder even when `PODCLICK_AUTO_PUBLISH=true`.
+
+**Check:** `tests/test_daily_show_pickup.py` (13, fakes only). Full suite: same 36 pre-existing
+failures (markdown_it / googleapiclient not installed in the test venv), nothing new.
+
+**Files:** `services/daily_show_pickup.py`, `pipeline/scheduler.py`, `pipeline/upload.py`,
+`main.py`, `frontend/calendar.html`, `.env.example`, `episode-builder/run.ts`,
+`episode-builder/publish.ts`, `tests/test_daily_show_pickup.py`, `docs/API.md`, `docs/FRONTEND.md`
+

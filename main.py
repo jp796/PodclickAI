@@ -12705,6 +12705,49 @@ async def calendar_import_show_schedule(request: Request):
     })
 
 
+@app.get("/api/daily-show/pickup")
+async def daily_show_pickup_status(date: str = ""):
+    """Where the day's Success Agent Daily episode stands on its way to Buzzsprout."""
+    from datetime import datetime as _dt, timezone as _tz
+    from services import daily_show_pickup as _pickup, show_schedule as _shows
+
+    day = (date or "").strip()
+    if not day:
+        try:
+            day = _shows.local_date_of(_shows.load_schedule(), _dt.now(_tz.utc))
+        except _shows.ScheduleError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=404)
+    try:
+        _dt.strptime(day, "%Y-%m-%d")
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "date must be YYYY-MM-DD"}, status_code=400)
+    return JSONResponse(dict(_pickup.status(day), ok=True))
+
+
+@app.post("/api/daily-show/pickup")
+async def daily_show_pickup_now(request: Request):
+    """Pull the day's finished episode from the bucket, upload it to Buzzsprout as a private
+    episode and line up its release (06:00 Mountain, or in two minutes if that has passed).
+    Body: {date: "YYYY-MM-DD", force: bool}. Works even when DAILY_SHOW_PICKUP is off."""
+    from datetime import datetime as _dt
+    from services import daily_show_pickup as _pickup
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    body = body if isinstance(body, dict) else {}
+    day = str(body.get("date") or "").strip()
+    try:
+        _dt.strptime(day, "%Y-%m-%d")
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "date must be YYYY-MM-DD"}, status_code=400)
+    result = await _pickup.pickup(day, force=bool(body.get("force")))
+    ok = result.get("status") in ("queued", "already")
+    _cal_logger.info("[daily_show.pickup] date=%s status=%s", day, result.get("status"))
+    return JSONResponse(dict(result, ok=ok), status_code=200 if ok or result.get("status") != "failed" else 502)
+
+
 @app.get("/calendar")
 async def serve_calendar():
     """Serve the 30-Day Content Board page."""

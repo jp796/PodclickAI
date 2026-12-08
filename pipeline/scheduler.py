@@ -266,3 +266,10 @@ async def scheduler_loop() -> None:
             await run_due_releases()
         except Exception:
             _logger.exception("Release scheduler pass failed; will check again next minute")
+        try:
+            # Same worker, no second loop: pick up the day's Success Agent Daily episode
+            # (off unless DAILY_SHOW_PICKUP=true; see services/daily_show_pickup.py).
+            from services.daily_show_pickup import tick as daily_show_tick
+            await daily_show_tick()
+        except Exception:
+            _logger.exception("Daily-show pickup check failed; will check again later")
