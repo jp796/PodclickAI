@@ -6,7 +6,7 @@
   "length_min": 30,
   "publish_time": "06:00",
   "timezone": "America/Denver",
-  "source": "jp796/reos scripts/podclick/calendar.ts",
+  "source": "episode-builder/calendar.ts",
   "episodes": [
     {
       "episode": 1,

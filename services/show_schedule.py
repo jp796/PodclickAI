@@ -2,9 +2,9 @@
 Show schedules: a planned run of daily-show episodes lined up on the Content Board.
 
 A schedule is a JSON file in shows/ (e.g. shows/success_agent_daily.json). It is
-exported from the REOS repo (scripts/podclick/calendar.ts, via
-`bun run scripts/podclick/export-schedule.ts <this repo>/shows/success_agent_daily.json`),
-which stays the source of truth: edit there, re-export, re-import.
+exported from episode-builder/calendar.ts in this repo
+(`cd episode-builder && bun run export-schedule.ts`), which stays the source of
+truth: edit there, re-export, re-import.
 
 Importing creates one draft Post (bucket='podcast') per episode at the episode's
 publish time. It only adds what is missing, so it is safe to run again after the

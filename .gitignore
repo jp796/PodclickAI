@@ -37,3 +37,6 @@ interceptor-screenshot-*.png
 *_token.json
 *client_secret*.json
 service_account*.json
+
+# The episode builder commits its lockfile so the scheduled job installs the same versions.
+!episode-builder/bun.lock

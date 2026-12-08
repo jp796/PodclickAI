@@ -2700,8 +2700,8 @@ and put the schedule in Podclick.
 
 **What shipped:**
 - `shows/success_agent_daily.json`: 65 weekday episodes, Mon Dec 14 2026 → Fri Mar 12 2027, plus
-  24 unscheduled bench topics. Exported from REOS (`scripts/podclick/calendar.ts` is the source of
-  truth; `bun run scripts/podclick/export-schedule.ts <PodclickAI>/shows/success_agent_daily.json`).
+  24 unscheduled bench topics. Exported from `episode-builder/calendar.ts` (the source of truth;
+  `cd episode-builder && bun run export-schedule.ts`). See the entry below.
 - `services/show_schedule.py`: load/check schedules, publish time in the show's timezone,
   caption and brief-focus builders, `plan_import()` (pure; idempotent by show name + local date).
 - `GET /api/calendar/show-schedule`, `POST /api/calendar/import-show-schedule` (drafts only).
@@ -2718,3 +2718,26 @@ the live Neon database: the import has not been run yet.
 **Files:** `services/show_schedule.py`, `shows/success_agent_daily.json`, `main.py`,
 `frontend/calendar.html`, `tests/test_show_schedule.py`, `tests/test_calendar_page.py`
 
+## 2026-12-08 — Episode builder moved in from REOS (`episode-builder/`)
+
+**Ask (JP):** REOS has nothing to do with podcasting, so keep everything for the show in Podclick.
+
+**What shipped:**
+- `episode-builder/`: the Success Agent Daily pipeline (research → Claude script → ElevenLabs
+  voice → ffmpeg mix with the background bed and topic-switch sound → screenshot video with a
+  HeyGen avatar on the first 2 / last 1 minutes → upload kit for Buzzsprout). bun + TypeScript
+  with its own `package.json`, `tsconfig.json` and committed `bun.lock`; it never imports
+  Podclick's Python and never touches the server, database or job queue.
+- Local runs read the keys from this repo's `.env` (shell and CI values win). Output goes to
+  `episode-builder/.episodes/<date>/` (ignored).
+- `.github/workflows/success-agent-daily.yml`: Monday to Friday 10:17 UTC, inert until the repo
+  variable `PODCLICK_ENABLED` is `true`. Bucket auth by `GCP_SA_KEY` (JSON key) or Workload
+  Identity Federation.
+- `episode-builder/export-schedule.ts` now writes `shows/success_agent_daily.json` by default;
+  the file's `source` field points here.
+
+**Check:** `cd episode-builder && bun install && bunx tsc --noEmit`; `bun run render-calendar.ts`
+and `bun run export-schedule.ts` regenerate the same 65 episodes and 24 bench topics.
+
+**Files:** `episode-builder/`, `.github/workflows/success-agent-daily.yml`, `.gitignore`,
+`shows/success_agent_daily.json`, `services/show_schedule.py`, `docs/API.md`, `CLAUDE.md`

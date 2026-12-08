@@ -21,6 +21,7 @@
 - **New JS function:** Add to `docs/FRONTEND.md` immediately.
 - **Bug fixed:** Add dated entry to `docs/BUGS_AND_FIXES.md` immediately.
 - **Build plan:** See `docs/PODCLICK_PHASES.md` for current phase and exit criteria. Skills in `.claude/skills/` auto-apply: vocabulary, brick-voice, foundation-intake, foundation-retrieval, social-publish-stagger.
+- **Episode builder:** `episode-builder/` is a separate bun + TypeScript package (Success Agent Daily pipeline, run by `.github/workflows/success-agent-daily.yml`). Typecheck with `cd episode-builder && bunx tsc --noEmit`. It never touches the server, database or queue. Setup: `episode-builder/docs/README.md`.
 - **Five contracts:** (1) construction vocabulary in user-facing strings, (2) Foundation poured from real user content not AI summaries, (3) all AI generation routes through `getBrandContext()`, (4) Brick voice stays consistent (operator-class, no corporate-speak, never "as an AI"), (5) all social publishes go through `SocialService` abstraction, never direct GHL calls.
 
 

@@ -969,8 +969,8 @@ Response: { "ok": true, "dry_run": false, "schedule": {...summary},
             "created": [ { "episode", "date", "id" } ]        // "would_create" when dry_run
             "skipped": [ { "episode", "date", "reason": "already on the board" | "in the past" } ] }
 Notes:
-  Schedules live in shows/<slug>.json (exported from REOS scripts/podclick/calendar.ts by
-  `bun run scripts/podclick/export-schedule.ts`). Logic in services/show_schedule.py.
+  Schedules live in shows/<slug>.json (exported from episode-builder/calendar.ts by
+  `cd episode-builder && bun run export-schedule.ts`). Logic in services/show_schedule.py.
   Post: bucket='podcast', source='manual', status='draft', scheduled_at = publish_time in the
   schedule's timezone (06:00 America/Denver = 13:00 UTC in winter), base_caption = the plan
   (🎙️ <show> · Ep N — <title>, segment, Main Event, headlines, Do This Today, dates to verify).

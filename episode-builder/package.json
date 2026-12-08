@@ -1,0 +1,21 @@
+{
+  "name": "success-agent-daily-episode-builder",
+  "private": true,
+  "type": "module",
+  "description": "Builds the weekday Success Agent Daily episode: research, script, ElevenLabs voice, ffmpeg mix, screenshot video. See docs/README.md.",
+  "scripts": {
+    "episode": "bun run run.ts",
+    "calendar": "bun run render-calendar.ts",
+    "export-schedule": "bun run export-schedule.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.91.1",
+    "@google-cloud/storage": "^7.21.0",
+    "playwright": "^1.61.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.16.10",
+    "typescript": "^5.6.2"
+  }
+}
