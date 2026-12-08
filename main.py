@@ -12423,11 +12423,31 @@ async def re_daily_brief(request: Request):
     length_min = max(10, min(35, length_min))
     add_to_board = bool(body.get("add_to_board"))
     date_str = (body.get("date") or "").strip()
+    try:
+        brief_day = _dt.strptime(date_str, "%Y-%m-%d") if date_str else None
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "date must be YYYY-MM-DD."}, status_code=400)
 
     location_id = get_current_location_id()
-    today_label = _dt.utcnow().strftime("%A, %B %-d, %Y")
+    today_label = (brief_day or _dt.utcnow()).strftime("%A, %B %-d, %Y")
+
+    # A lined-up show episode for this date (shows/*.json) steers the script
+    # when no angle was typed in.
+    from services import show_schedule as _shows
+    plan_schedule, plan_ep = None, None
+    if date_str and not topic:
+        try:
+            plan_schedule = _shows.load_schedule()
+            plan_ep = _shows.episode_for_date(plan_schedule, date_str)
+        except _shows.ScheduleError:
+            plan_schedule = None
+        if plan_ep and not body.get("length_min"):
+            length_min = max(10, min(35, int(plan_schedule.get("length_min") or 30)))
+
     seed = topic or ("the most important real estate industry story or trend professionals "
                      "should understand right now (rates, inventory, policy, market shifts, or tech)")
+    if plan_ep:
+        seed = _shows.brief_focus(plan_schedule, plan_ep)
 
     # ── Foundation voice context ──────────────────────────────────────────────
     used_foundation, sample_count = False, 0
@@ -12515,6 +12535,8 @@ async def re_daily_brief(request: Request):
         script = raw.strip()
     if not script:
         return JSONResponse({"ok": False, "error": "Empty script returned"}, status_code=502)
+    if plan_ep:
+        title = _shows.episode_heading(plan_schedule, plan_ep)
     if not title:
         title = f"RE Daily Brief — {today_label}"
 
@@ -12522,12 +12544,21 @@ async def re_daily_brief(request: Request):
     est_minutes = max(1, round(word_count / 145))
 
     post_id = None
-    if add_to_board:
+    if add_to_board and plan_ep:
+        # The lined-up draft for this episode is already on the board: point at it
+        # instead of pouring a duplicate.
+        try:
+            post_id = await _show_post_on_date(plan_schedule, date_str)
+        except Exception as _le:
+            _cal_logger.warning("[re_daily_brief] show post lookup failed: %s", _le)
+    if add_to_board and not post_id:
         try:
             from db.models import Post as _Post
             import uuid as _uuid
             loc_uuid = _uuid.UUID(location_id)
-            if date_str:
+            if plan_ep:
+                sched = _shows.scheduled_at_utc(plan_schedule, date_str)
+            elif date_str:
                 sched = _dt.fromisoformat(date_str + "T09:00:00")
             else:
                 sched = _dt.utcnow().replace(hour=9, minute=0, second=0, microsecond=0)
@@ -12558,6 +12589,119 @@ async def re_daily_brief(request: Request):
         "used_foundation": used_foundation,
         "sample_count": sample_count,
         "post_id": post_id,
+        "planned_episode": plan_ep["episode"] if plan_ep else None,
+    })
+
+
+# ── Show schedules (shows/*.json): a daily show's episodes lined up as drafts ────
+async def _show_podcast_posts(schedule, pad_days=2):
+    """(id, scheduled_at, base_caption) for this location's podcast posts around the schedule's dates."""
+    import uuid as _uuidmod
+    from datetime import date, datetime, timedelta, timezone
+    from config import get_current_location_id as _gcl
+    from db.engine import async_session as _async_session
+    from db.models import Post as _Post
+    from sqlalchemy import select
+
+    eps = schedule["episodes"]
+    lo = datetime.combine(date.fromisoformat(eps[0]["date"]) - timedelta(days=pad_days), datetime.min.time(), tzinfo=timezone.utc)
+    hi = datetime.combine(date.fromisoformat(eps[-1]["date"]) + timedelta(days=pad_days), datetime.max.time(), tzinfo=timezone.utc)
+    async with _async_session() as session:
+        rows = (await session.execute(
+            select(_Post.id, _Post.scheduled_at, _Post.base_caption)
+            .where(_Post.location_id == _uuidmod.UUID(str(_gcl())))
+            .where(_Post.bucket == "podcast")
+            .where(_Post.scheduled_at >= lo)
+            .where(_Post.scheduled_at <= hi)
+        )).all()
+    return [(str(r[0]), r[1], r[2]) for r in rows]
+
+
+async def _show_post_on_date(schedule, day):
+    """The id of the show's lined-up draft for `day`, if there is one."""
+    from services import show_schedule as _shows
+    show = schedule["show"].lower()
+    for pid, when, caption in await _show_podcast_posts(schedule):
+        if when is not None and show in (caption or "").lower() and _shows.local_date_of(schedule, when) == day:
+            return pid
+    return None
+
+
+@app.get("/api/calendar/show-schedule")
+async def calendar_show_schedule(slug: Optional[str] = None, date: Optional[str] = None):
+    """The lined-up show schedule: summary, plus the planned episode for `date` when given."""
+    from services import show_schedule as _shows
+    try:
+        schedule = _shows.load_schedule(slug or _shows.DEFAULT_SLUG)
+    except _shows.ScheduleError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=404)
+    out = {"ok": True, "schedule": _shows.summary(schedule)}
+    if date:
+        ep = _shows.episode_for_date(schedule, date)
+        out["episode"] = dict(ep, heading=_shows.episode_heading(schedule, ep)) if ep else None
+    return JSONResponse(out)
+
+
+@app.post("/api/calendar/import-show-schedule")
+async def calendar_import_show_schedule(request: Request):
+    """
+    Line up a show schedule on the Content Board: one draft podcast post per episode.
+
+    Body (all optional): {slug, dry_run: bool, include_past: bool}.
+    Only adds episodes that aren't on the board yet, so it's safe to run again.
+    Drafts only: nothing is published.
+    """
+    import uuid as _uuidmod
+    from datetime import datetime, timezone
+    from config import get_current_location_id as _gcl
+    from db.engine import async_session as _async_session
+    from db.models import Post as _Post
+    from services import show_schedule as _shows
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    body = body if isinstance(body, dict) else {}
+    try:
+        schedule = _shows.load_schedule(str(body.get("slug") or _shows.DEFAULT_SLUG))
+    except _shows.ScheduleError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=404)
+    loc = _gcl()
+    if not loc:
+        return JSONResponse({"ok": False, "error": "Location not configured."}, status_code=500)
+
+    today = _shows.local_date_of(schedule, datetime.now(timezone.utc))
+    existing = [(when, caption) for _pid, when, caption in await _show_podcast_posts(schedule)]
+    to_create, skipped = _shows.plan_import(schedule, existing, from_date=None if body.get("include_past") else today)
+
+    created = []
+    if to_create and not body.get("dry_run"):
+        async with _async_session() as session:
+            for ep in to_create:
+                post_obj = _Post(
+                    location_id=_uuidmod.UUID(str(loc)),
+                    bucket="podcast",
+                    base_caption=_shows.caption_for(schedule, ep),
+                    scheduled_at=_shows.scheduled_at_utc(schedule, ep["date"]),
+                    status="draft",
+                    source="manual",
+                )
+                session.add(post_obj)
+                await session.flush()
+                created.append({"episode": ep["episode"], "date": ep["date"], "id": str(post_obj.id)})
+            await session.commit()
+        _cal_logger.info("[show_schedule.imported] show=%s created=%d skipped=%d",
+                         schedule["show"], len(created), len(skipped))
+
+    return JSONResponse({
+        "ok": True,
+        "dry_run": bool(body.get("dry_run")),
+        "schedule": _shows.summary(schedule),
+        "would_create" if body.get("dry_run") else "created": (
+            [{"episode": e["episode"], "date": e["date"]} for e in to_create] if body.get("dry_run") else created
+        ),
+        "skipped": skipped,
     })
 
 

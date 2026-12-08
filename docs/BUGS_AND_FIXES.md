@@ -2690,3 +2690,31 @@ legacy builder's "browse" picker also only listed audio files, so a .mov couldn'
 - Legacy builder `pickFiles` now accepts video (.mov/.mp4/…) and images, matching its drop zone.
 
 **Files:** `main.py`, `pipeline/project_pipeline.py`, `frontend/project.html`, `frontend/index.html`
+
+---
+
+## 2026-12-08 — Show schedule: Success Agent Daily lined up on the Content Board
+
+**Ask (JP):** post the daily news show Monday to Friday only (weekends are interview episodes)
+and put the schedule in Podclick.
+
+**What shipped:**
+- `shows/success_agent_daily.json`: 65 weekday episodes, Mon Dec 14 2026 → Fri Mar 12 2027, plus
+  24 unscheduled bench topics. Exported from REOS (`scripts/podclick/calendar.ts` is the source of
+  truth; `bun run scripts/podclick/export-schedule.ts <PodclickAI>/shows/success_agent_daily.json`).
+- `services/show_schedule.py`: load/check schedules, publish time in the show's timezone,
+  caption and brief-focus builders, `plan_import()` (pure; idempotent by show name + local date).
+- `GET /api/calendar/show-schedule`, `POST /api/calendar/import-show-schedule` (drafts only).
+- `/calendar`: **Line up show** button; RE Daily Brief modal gains an Episode date field that
+  pulls the planned episode; **Draft this episode** on lined-up posts.
+- `POST /api/studio/re-daily-brief`: with a `date` that has a lined-up episode and no typed
+  angle, drafts that episode's plan (30 min) and reuses its board post.
+
+**Verified:** `tests/test_show_schedule.py` (new, 19 cases) + 9 new checks in `tests/test_calendar_page.py`;
+full suite on this change vs HEAD: same 36 pre-existing failures (optional packages
+`markdown_it`/`googleapiclient` not in requirements.txt), 28 more passing. Not run against
+the live Neon database: the import has not been run yet.
+
+**Files:** `services/show_schedule.py`, `shows/success_agent_daily.json`, `main.py`,
+`frontend/calendar.html`, `tests/test_show_schedule.py`, `tests/test_calendar_page.py`
+

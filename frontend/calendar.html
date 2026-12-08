@@ -344,6 +344,7 @@
         </div>
         <div class="head-actions">
           <button type="button" class="pc-btn pc-btn--ghost" onclick="openBriefModal()"><i class="pc-i" data-i="mic"></i> RE Daily Brief</button>
+          <button type="button" class="pc-btn pc-btn--ghost" id="btn-line-up-show" onclick="lineUpShowSchedule()"><i class="pc-i" data-i="calendar-days"></i> Line up show</button>
           <button type="button" class="pc-btn pc-btn--outline" onclick="openNewDraft()"><i class="pc-i" data-i="plus"></i> New draft</button>
           <button type="button" class="pc-btn pc-btn--primary" onclick="openAutoPlanModal()"><i class="pc-i" data-i="zap"></i> Auto-plan 30 days</button>
         </div>
@@ -478,8 +479,13 @@
         <div class="modal-section">
           <label class="field-label" for="brief-topic">Today's angle (optional)</label>
           <input id="brief-topic" type="text" placeholder="e.g. what falling rates mean for buyers this week">
+          <p class="field-help hidden" id="brief-plan" aria-live="polite"></p>
         </div>
         <div class="field-row">
+          <div>
+            <label class="field-label" for="brief-date">Episode date</label>
+            <input id="brief-date" type="date" onchange="loadBriefPlan()">
+          </div>
           <div>
             <label class="field-label" for="brief-length">Length</label>
             <select id="brief-length">
@@ -490,7 +496,7 @@
             </select>
           </div>
         </div>
-        <label class="check-row"><input id="brief-add-board" type="checkbox" checked> Add today's brief to the Content Board</label>
+        <label class="check-row"><input id="brief-add-board" type="checkbox" checked> Add this brief to the Content Board</label>
       </div>
       <div id="brief-loading" class="hidden spinner-wrap">
         <div class="spinner"></div>
@@ -553,6 +559,7 @@
 
       <div class="modal-actions">
         <button type="button" class="pc-btn pc-btn--primary" id="btn-ship-it" onclick="shipIt()"><i class="pc-i" data-i="rocket"></i> Publish</button>
+        <button type="button" class="pc-btn pc-btn--outline hidden" id="btn-draft-episode" onclick="draftEpisodeFromPost()"><i class="pc-i" data-i="mic"></i> Draft this episode</button>
         <button type="button" class="pc-btn pc-btn--ghost" onclick="closePostModal()">Close</button>
         <button type="button" class="quiet-danger" id="btn-delete-post" onclick="deletePost()"><i class="pc-i" data-i="trash-2"></i> Delete draft</button>
       </div>
@@ -1168,14 +1175,71 @@ function closeAutoPlanModal() {
 
 // ── RE Daily Brief generator ──────────────────────────────────────────────
 let _briefData = null;
-function openBriefModal() {
+let _briefPlan = null;
+function openBriefModal(dateKey) {
   document.getElementById('brief-inputs').classList.remove('hidden');
   document.getElementById('brief-loading').classList.add('hidden');
   document.getElementById('brief-result').classList.add('hidden');
   document.getElementById('brief-gen-btn').classList.remove('hidden');
   ['brief-film-btn','brief-copy-btn','brief-regen-btn'].forEach(id => document.getElementById(id).classList.add('hidden'));
   _briefData = null;
+  document.getElementById('brief-date').value = (typeof dateKey === 'string' && dateKey) ? dateKey : ymd(todayLocal());
+  loadBriefPlan();
   openModal('brief-modal', '#brief-topic');
+}
+// The lined-up show episode for the chosen date (if any) becomes the script's plan.
+async function loadBriefPlan() {
+  const day = document.getElementById('brief-date').value;
+  const hint = document.getElementById('brief-plan');
+  _briefPlan = null;
+  hint.classList.add('hidden');
+  hint.textContent = '';
+  if (!day) return;
+  try {
+    const res = await fetch('/api/calendar/show-schedule?date=' + encodeURIComponent(day));
+    const data = await res.json();
+    if (document.getElementById('brief-date').value !== day) return;
+    if (res.ok && data.ok && data.episode) {
+      _briefPlan = data.episode;
+      hint.textContent = 'Lined up: ' + data.episode.heading + '. Leave the angle blank to draft this plan.';
+      hint.classList.remove('hidden');
+      document.getElementById('brief-length').value = '30';
+    }
+  } catch (e) { /* no schedule: the brief works as before */ }
+}
+function draftEpisodeFromPost() {
+  const day = postDateKey(_activePost);
+  closePostModal();
+  openBriefModal(day || undefined);
+}
+async function lineUpShowSchedule() {
+  try {
+    const res = await fetch('/api/calendar/import-show-schedule', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dry_run: true }),
+    });
+    const plan = await res.json();
+    if (!res.ok || !plan.ok) throw new Error(plan.error || ('Server ' + res.status));
+    const s = plan.schedule;
+    const n = (plan.would_create || []).length;
+    if (!n) { toast(s.show + ' is already lined up on the board.', 'success'); return; }
+    const ask = 'Line up ' + n + ' ' + s.show + ' episodes as drafts (' + (s.cadence || 'daily') + ' ' +
+      fmtDate(s.first_date + 'T12:00:00') + ' to ' + fmtDate(s.last_date + 'T12:00:00') + ')? Nothing goes live until you publish.';
+    if (!confirm(ask)) return;
+    const res2 = await fetch('/api/calendar/import-show-schedule', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+    });
+    const done = await res2.json();
+    if (!res2.ok || !done.ok) throw new Error(done.error || ('Server ' + res2.status));
+    toast('Lined up ' + done.created.length + ' ' + s.show + ' episodes.', 'success');
+    // Jump to the month of the first new episode so the lineup is on screen.
+    const first = parseYmd(done.created.length ? done.created[0].date : s.first_date);
+    _month = new Date(first.getFullYear(), first.getMonth(), 1);
+    _weekStart = startOfWeek(first);
+    loadCalendar30();
+  } catch (e) {
+    toast("Couldn't line up the show. " + e.message, 'error');
+  }
 }
 function closeBriefModal() {
   closeModal('brief-modal');
@@ -1184,6 +1248,7 @@ async function runDailyBrief() {
   const topic   = document.getElementById('brief-topic').value.trim();
   const lengthM = parseInt(document.getElementById('brief-length').value, 10) || 20;
   const addBoard = document.getElementById('brief-add-board').checked;
+  const briefDate = document.getElementById('brief-date').value;
   document.getElementById('brief-inputs').classList.add('hidden');
   document.getElementById('brief-result').classList.add('hidden');
   document.getElementById('brief-loading').classList.remove('hidden');
@@ -1191,7 +1256,7 @@ async function runDailyBrief() {
   try {
     const res = await fetch('/api/studio/re-daily-brief', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic, length_min: lengthM, add_to_board: addBoard }),
+      body: JSON.stringify({ topic, length_min: lengthM, add_to_board: addBoard, date: briefDate || undefined }),
     });
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || ('Server ' + res.status));
@@ -1321,6 +1386,9 @@ async function openPostModal(postId) {
       data.status === 'draft' ? '' : 'none';
     const canPublish = ['draft', 'scheduled', 'failed'].includes(data.status);
     document.getElementById('btn-ship-it').disabled = !canPublish;
+    // Lined-up show episodes can be drafted straight from the board.
+    const isShowEpisode = data.bucket === 'podcast' && /· Ep \d+ —/.test(data.base_caption || '');
+    document.getElementById('btn-draft-episode').classList.toggle('hidden', !isShowEpisode);
 
     switchVariantTab(_activePlatform);
   } catch (e) {

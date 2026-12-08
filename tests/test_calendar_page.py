@@ -64,7 +64,9 @@ REQUIRED_IDS = [
     # brief
     "brief-modal", "brief-inputs", "brief-topic", "brief-length", "brief-add-board", "brief-loading",
     "brief-result", "brief-meta", "brief-title", "brief-script", "brief-gen-btn", "brief-film-btn",
-    "brief-copy-btn", "brief-regen-btn",
+    "brief-copy-btn", "brief-regen-btn", "brief-date", "brief-plan",
+    # show schedule
+    "btn-line-up-show", "btn-draft-episode",
     # post detail
     "publish-modal", "modal-date-bucket", "modal-base-caption", "post-timeline", "variant-tab-bar",
     "variant-loading", "variant-caption", "instagram-first-comment", "variant-first-comment",
@@ -84,6 +86,7 @@ REQUIRED_FUNCTIONS = [
     "openDayInList", "openNewDraft", "submitNewDraft",
     "openAutoPlanModal", "closeAutoPlanModal", "runAutoPlan",
     "openBriefModal", "closeBriefModal", "runDailyBrief", "filmBriefNow", "copyBrief",
+    "loadBriefPlan", "draftEpisodeFromPost", "lineUpShowSchedule",
     "openPostModal", "closePostModal", "switchVariantTab", "generateVariants", "shipIt",
     "showModalResult", "deletePost",
 ]
@@ -104,6 +107,8 @@ def test_required_functions_defined(html, fn):
     "'/publish'",
     "method: 'DELETE'",
     "'/api/studio/re-daily-brief'",
+    "'/api/calendar/show-schedule?date='",
+    "'/api/calendar/import-show-schedule'",
 ])
 def test_calls_the_real_endpoints(html, fragment):
     assert fragment in html

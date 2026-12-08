@@ -947,11 +947,47 @@ Notes:
   An edited email_body is persisted back to the action payload before sending so the record matches.
 ```
 
+### Show schedules — `shows/*.json` lined up on the Content Board (2026-12-08)
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/calendar/show-schedule` | Schedule summary; with `?date=YYYY-MM-DD` also the planned episode for that day |
+| POST | `/api/calendar/import-show-schedule` | Create one draft podcast post per episode (only the missing ones) |
+
+```json
+GET /api/calendar/show-schedule?date=2026-12-14   (optional: &slug=success_agent_daily)
+Response: { "ok": true,
+            "schedule": { "show", "feed", "cadence", "episodes": 65, "first_date", "last_date",
+                          "publish_time": "06:00", "timezone": "America/Denver", "bench": 24 },
+            "episode": { "episode": 1, "date", "weekday", "segment", "title", "main_event",
+                         "headlines": [], "do_this_today", "anchors": [], "evergreen", "heading" } | null }
+Errors:   404 { ok:false, error } — unknown slug / missing or malformed file
+
+POST /api/calendar/import-show-schedule
+Request:  { "slug": "success_agent_daily", "dry_run": false, "include_past": false }   (all optional)
+Response: { "ok": true, "dry_run": false, "schedule": {...summary},
+            "created": [ { "episode", "date", "id" } ]        // "would_create" when dry_run
+            "skipped": [ { "episode", "date", "reason": "already on the board" | "in the past" } ] }
+Notes:
+  Schedules live in shows/<slug>.json (exported from REOS scripts/podclick/calendar.ts by
+  `bun run scripts/podclick/export-schedule.ts`). Logic in services/show_schedule.py.
+  Post: bucket='podcast', source='manual', status='draft', scheduled_at = publish_time in the
+  schedule's timezone (06:00 America/Denver = 13:00 UTC in winter), base_caption = the plan
+  (🎙️ <show> · Ep N — <title>, segment, Main Event, headlines, Do This Today, dates to verify).
+  Idempotent: an episode is skipped when a podcast post on the same local date mentions the
+  show name (survives hand edits to the rest of the caption). Past dates skipped unless include_past.
+  Drafts only — nothing is published.
+```
+
 ### POST /api/studio/re-daily-brief
 ```json
 Request:  { "topic": "", "length_min": 20, "add_to_board": true, "date": "YYYY-MM-DD" }  (all optional)
 Response: { "ok": true, "title", "hook", "script", "word_count", "est_minutes",
-            "used_foundation", "sample_count", "post_id" }
+            "used_foundation", "sample_count", "post_id", "planned_episode" }
+Show plan (2026-12-08): when `date` has a lined-up show episode (shows/success_agent_daily.json)
+  and `topic` is blank, the episode's plan is the script's focus, length defaults to the
+  schedule's length_min (30), the title is "<show> · Ep N — <title>", and add_to_board reuses
+  that day's lined-up draft instead of creating a duplicate. 400 on a malformed date.
 Notes:
   Generates a teleprompter-ready 15–30 min RE Daily Brief podcast script in the host's
   Foundation voice (get_brand_context, task_type=podcast_script_outline, claude-sonnet-4-5,
