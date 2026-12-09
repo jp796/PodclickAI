@@ -45,6 +45,10 @@ episode. HeyGen receives a two-hour signed URL for only its audio clip.
 controls the existing local release worker. Keep Podclick and the Mac awake for
 pickup and release; do not start a second scheduler process.
 
+The `release` workflow stage restores an existing private draft from the bucket
+before uploading it, and rejects missing audio or metadata. Use it to verify or
+retry delivery without paying for research, voice, or video generation again.
+
 Automatic pickup rejects test builds made more than eight hours before release.
 Do not manually force pickup of an early test: it can enqueue a public release.
 An interrupted Buzzsprout upload requires inspection before retry to avoid a
