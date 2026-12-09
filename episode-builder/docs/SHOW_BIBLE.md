@@ -34,8 +34,8 @@ The host reads at about 155 words a minute. Music adds about 45 seconds.
 | # | Segment | Words | Time |
 |---|---------|-------|------|
 | 0 | **Cold open**: short theme sting (music), the fixed intro line, then one hook on today's biggest story and why it matters | intro ~27 + hook 20–40 | 0:00–0:25 |
-| 1 | **The Headlines**: 5–7 stories. Always: (a) Rates desk: Fed, 10-year Treasury, mortgage rates; (b) housing data; (c) industry: NAR, Inman, portals, brokerages, lawsuits; (d) relevant AI developments with a concrete agent use case; skip AI news without a useful business connection | 1,300–1,550 | ~9–10 min |
-| 2 | **The Main Event**: the day's agent playbook, with worked examples and client conversations | 2,400–2,800 | ~16–18 min |
+| 1 | **The Headlines**: 4–6 useful stories. Always: (a) Rates desk: Fed, 10-year Treasury, mortgage rates; (b) housing data; (c) industry: NAR, Inman, portals, brokerages, lawsuits; (d) relevant AI developments with a concrete agent use case; skip AI news without a useful business connection | 700–1,000 | ~5–6 min |
+| 2 | **The Main Event**: the day's agent playbook, with worked examples and client conversations | 2,800–3,200 | ~18–21 min |
 | 3 | **Do This Today**: one useful business action, using AI when it helps; a short example on air, full steps or prompts in the show notes | 450–600 | ~3–4 min |
 | 4 | **Sign-off**: one-line recap, the next episode's topic (Monday's on a Friday), AI-production disclosure | 50–80 | ~30 sec |
 
@@ -92,6 +92,24 @@ The host reads at about 155 words a minute. Music adds about 45 seconds.
   main event." "One thing to do today."
 - Numbers for the ear: "seven point two one percent," "three point seven
   five million," "about five months of supply."
+
+## Agent and investing mix
+
+JP approved the tactical test on December 9. Keep market context brief and
+spend most of the episode on useful decisions, client conversations, and
+execution. Avoid long Fed commentary, repeated statistics, and extended
+technical explanations before reaching the agent application.
+
+Mix in an occasional real estate investing angle when it fits the day's
+verified reporting or topic—roughly one useful example a week, not a forced
+segment every day. Rotate rental cash flow, flip holding costs and exit risk,
+financing questions, finding and evaluating deals, and serving investor clients.
+Keep the working agent's perspective central: how to recognize an opportunity,
+ask better questions, evaluate assumptions, and help a client move forward.
+Use current lender quotes and verified property inputs; distinguish hypothetical
+examples from reported results. AI can organize inputs and draft questions, but
+must not invent rent, rehab costs, financing terms, or investment returns.
+The February 2 investor-agent episode remains the dedicated investing feature.
 
 ## Recurring weekly rhythm
 

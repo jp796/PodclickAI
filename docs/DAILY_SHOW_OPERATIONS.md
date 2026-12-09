@@ -64,3 +64,18 @@ Focused Python suite: `venv/bin/python -m pytest tests/test_show_schedule.py
 tests/test_daily_show_pickup.py tests/test_calendar_page.py tests/test_scheduler.py -q`.
 From `episode-builder/`, use Bun 1.4.4: `bun test cost-guard.test.ts publish.test.js`
 and `bun run typecheck`.
+
+## Topic performance review
+
+JP approved the revised tactical test on December 9 and asked for occasional
+real estate investing angles. Use Buzzsprout's episode statistics to compare
+downloads at the same episode age: first 7 days, then first 30 days. Compare
+weekday daily episodes separately from weekend interviews. Label the main
+angle as agent tactics, market news, AI workflow, or investing; note unusual
+promotion or holiday timing before attributing differences to the topic.
+
+Launch is December 14; the first episode reaches seven days on December 21.
+Build a baseline from several releases before shifting the topic mix.
+Native Buzzsprout stats provide the measurement; no automated analytics
+collector or recurring report was added in this change.
+Reference: https://www.buzzsprout.com/features/podcast-statistics

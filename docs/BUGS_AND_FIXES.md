@@ -2822,3 +2822,13 @@ with technical detail and full prompts moved to show notes. The show bible
 no longer requires unrelated AI headlines or implies an unverified human review.
 The existing 30-minute format and schedule remain; the already-generated test
 audio is unchanged. Applies to new scripts after deployment to main.
+
+## 2026-12-09 — Approved tactical launch and occasional investing angles
+
+JP approved the regenerated tactical test. Reduced the writer's headline word
+allocation and moved more airtime to agent applications, matching that preview.
+Added occasional investing examples in the show bible while retaining the
+February 2 investor-agent feature. Documented comparison of first-7-day and
+first-30-day Buzzsprout downloads, separating weekday shows from interviews.
+This is an editorial/documentation update; no paid generation or new analytics
+collector. Existing launch and cost-control switches remain unchanged.
