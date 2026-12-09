@@ -2690,3 +2690,106 @@ legacy builder's "browse" picker also only listed audio files, so a .mov couldn'
 - Legacy builder `pickFiles` now accepts video (.mov/.mp4/…) and images, matching its drop zone.
 
 **Files:** `main.py`, `pipeline/project_pipeline.py`, `frontend/project.html`, `frontend/index.html`
+
+---
+
+## 2026-12-08 — Show schedule: Success Agent Daily lined up on the Content Board
+
+**Ask (JP):** post the daily news show Monday to Friday only (weekends are interview episodes)
+and put the schedule in Podclick.
+
+**What shipped:**
+- `shows/success_agent_daily.json`: 65 weekday episodes, Mon Dec 14 2026 → Fri Mar 12 2027, plus
+  24 unscheduled bench topics. Exported from `episode-builder/calendar.ts` (the source of truth;
+  `cd episode-builder && bun run export-schedule.ts`). See the entry below.
+- `services/show_schedule.py`: load/check schedules, publish time in the show's timezone,
+  caption and brief-focus builders, `plan_import()` (pure; idempotent by show name + local date).
+- `GET /api/calendar/show-schedule`, `POST /api/calendar/import-show-schedule` (drafts only).
+- `/calendar`: **Line up show** button; RE Daily Brief modal gains an Episode date field that
+  pulls the planned episode; **Draft this episode** on lined-up posts.
+- `POST /api/studio/re-daily-brief`: with a `date` that has a lined-up episode and no typed
+  angle, drafts that episode's plan (30 min) and reuses its board post.
+
+**Verified:** `tests/test_show_schedule.py` (new, 19 cases) + 9 new checks in `tests/test_calendar_page.py`;
+full suite on this change vs HEAD: same 36 pre-existing failures (optional packages
+`markdown_it`/`googleapiclient` not in requirements.txt), 28 more passing. Not run against
+the live Neon database: the import has not been run yet.
+
+**Files:** `services/show_schedule.py`, `shows/success_agent_daily.json`, `main.py`,
+`frontend/calendar.html`, `tests/test_show_schedule.py`, `tests/test_calendar_page.py`
+
+## 2026-12-08 — Episode builder moved in from REOS (`episode-builder/`)
+
+**Ask (JP):** REOS has nothing to do with podcasting, so keep everything for the show in Podclick.
+
+**What shipped:**
+- `episode-builder/`: the Success Agent Daily pipeline (research → Claude script → ElevenLabs
+  voice → ffmpeg mix with the background bed and topic-switch sound → screenshot video with a
+  HeyGen avatar on the first 2 / last 1 minutes → upload kit for Buzzsprout). bun + TypeScript
+  with its own `package.json`, `tsconfig.json` and committed `bun.lock`; it never imports
+  Podclick's Python and never touches the server, database or job queue.
+- Local runs read the keys from this repo's `.env` (shell and CI values win). Output goes to
+  `episode-builder/.episodes/<date>/` (ignored).
+- `.github/workflows/success-agent-daily.yml`: Monday to Friday 10:17 UTC, inert until the repo
+  variable `PODCLICK_ENABLED` is `true`. Bucket auth by `GCP_SA_KEY` (JSON key) or Workload
+  Identity Federation.
+- `episode-builder/export-schedule.ts` now writes `shows/success_agent_daily.json` by default;
+  the file's `source` field points here.
+
+**Check:** `cd episode-builder && bun install && bunx tsc --noEmit`; `bun run render-calendar.ts`
+and `bun run export-schedule.ts` regenerate the same 65 episodes and 24 bench topics.
+
+**Files:** `episode-builder/`, `.github/workflows/success-agent-daily.yml`, `.gitignore`,
+`shows/success_agent_daily.json`, `services/show_schedule.py`, `docs/API.md`, `CLAUDE.md`
+
+## 2026-12-08 — Daily-show pickup: the finished episode ships to Buzzsprout on its own
+
+**Ask (JP):** have Podclick grab each morning's Success Agent Daily episode and send it to
+Buzzsprout, instead of downloading the mp3 by hand.
+
+**What shipped:**
+- `services/daily_show_pickup.py`: reads `<bucket>/drafts/<date>/buzzsprout.json` + `episode.mp3`,
+  uploads to Buzzsprout with `private=true` and a blank episode number (the daily show never takes
+  numbers from the interview run), then `add_to_queue()` at 06:00 Mountain (or in 2 minutes if
+  that passed). The existing release worker flips it public. State in `data/daily_show_pickups.json`;
+  an interrupted upload ("uploading") is never retried automatically, so Buzzsprout can't get a
+  duplicate. Automatic pickup also skips a build made more than 8 hours before release
+  (`built_at` in buzzsprout.json), so a test run done days early can't go out at 4 a.m. before
+  that morning's build replaces it.
+- `pipeline/scheduler.py`: the one release worker calls `tick()` after each pass (no second loop).
+  Off unless `DAILY_SHOW_PICKUP=true`; weekdays with a planned episode, 04:00–11:00 show time,
+  every 5 minutes, 3 tries.
+- `pipeline/upload.py`: `episode_number` may be None/0 (field left out).
+- `GET`/`POST /api/daily-show/pickup`; Content Board post modal **Ship to Buzzsprout**.
+- `episode-builder/`: the kit stage writes `buzzsprout.json`; the release stage uploads the draft
+  folder even when `PODCLICK_AUTO_PUBLISH=true`.
+
+**Check:** `tests/test_daily_show_pickup.py` (13, fakes only). Full suite: same 36 pre-existing
+failures (markdown_it / googleapiclient not installed in the test venv), nothing new.
+
+**Files:** `services/daily_show_pickup.py`, `pipeline/scheduler.py`, `pipeline/upload.py`,
+`main.py`, `frontend/calendar.html`, `.env.example`, `episode-builder/run.ts`,
+`episode-builder/publish.ts`, `tests/test_daily_show_pickup.py`, `docs/API.md`, `docs/FRONTEND.md`
+
+## 2026-12-09 — Daily-show setup verification and Bun compatibility
+
+- The workflow pinned Bun 1.3.12, which rejects the committed version-2 lockfile.
+  Pinned Bun 1.4.4 and documented the matching local requirement. Frozen installation
+  and TypeScript checks pass without changing the dependency lockfile.
+- Focused regression suite: 160 passing across show schedules, daily pickup, the
+  calendar page, and the release scheduler.
+- Imported all 65 weekday episodes into the running Content Board as drafts.
+  A second dry-run reports 0 new / 65 skipped. The browser shows the December
+  episodes at 7 a.m. Central (6 a.m. Mountain).
+- Confirmed the configured ElevenLabs voice can generate a private audio sample.
+  Read-only account/voice probes return `missing_permissions`; this does not
+  prevent the configured text-to-dialogue endpoint from generating audio.
+- GitHub provider secrets and voice/avatar variables are configured. Scheduled
+  builds and automatic YouTube publishing remain disabled pending cloud storage
+  authentication and a full private end-to-end episode check.
+
+Remaining: renew Google Cloud CLI authentication; provision the episode bucket
+and workflow access; set the bucket in GitHub and local Podclick; test a private
+draft end to end; enable daily pickup and the weekday workflow on `main`.
+YouTube upload credentials and optional music/brand assets are not yet configured.
+

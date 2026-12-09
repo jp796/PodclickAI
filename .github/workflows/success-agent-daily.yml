@@ -1,0 +1,175 @@
+name: Success Agent Daily episode
+
+# Produces the weekday Success Agent Daily episode (research → script →
+# ElevenLabs voice → ffmpeg audio → screenshot video with a HeyGen avatar on
+# the first 2 and last 1 minutes) and uploads a draft for review, or publishes
+# it to YouTube. The podcast feed (Buzzsprout) goes through Podclick using the
+# day's upload-kit.md. Code and setup: episode-builder/ and episode-builder/docs/README.md.
+# Monday to Friday only: weekends are JP's interview episodes.
+#
+# Inert until the repo variable PODCLICK_ENABLED is "true".
+#
+# Repo secrets:  ANTHROPIC_API_KEY, ELEVENLABS_API_KEY
+#                optional HEYGEN_API_KEY, YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN
+#                Google Cloud (bucket access), one of:
+#                  GCP_SA_KEY (a service-account JSON key), or
+#                  GCP_WIF_PROVIDER + GCP_SERVICE_ACCOUNT_EMAIL (Workload Identity Federation)
+#                plus GCP_PROJECT_ID
+# Repo vars:     PODCLICK_ENABLED, PODCLICK_GCS_BUCKET, ELEVENLABS_VOICE_ID,
+#                optional ELEVENLABS_VOICE_ID_2, ELEVENLABS_MODEL, ELEVENLABS_ENDPOINT,
+#                HEYGEN_AVATAR_ID, HEYGEN_ENGINE, PODCLICK_AVATAR_MODE (default intro-outro),
+#                PODCLICK_VIDEO, YOUTUBE_PRIVACY, YOUTUBE_PLAYLIST_ID,
+#                PODCLICK_AUTO_PUBLISH, PODCLICK_SHOW_IMAGE_URL, PODCLICK_SHOW_OWNER_EMAIL,
+#                PODCLICK_PUBLIC_BASE_URL
+# Bucket assets: gs://$PODCLICK_GCS_BUCKET/assets/ intro-sting.mp3, bumper.mp3, outro.mp3, bed.mp3, transition.mp3,
+#                logo.png, host.jpg (all optional)
+
+on:
+  schedule:
+    # Monday to Friday, 10:17 UTC = 3:17 a.m. Mountain Standard Time (4:17 a.m. during
+    # daylight time), so a ~90-minute run with video lands before 6 a.m. Off the top of
+    # the hour because GitHub delays :00 cron runs.
+    - cron: "17 10 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Episode date (YYYY-MM-DD). Blank = today, Mountain time."
+        required: false
+        type: string
+      stage:
+        description: "Pipeline stage"
+        required: false
+        default: all
+        type: choice
+        options: [all, research, script, audio, video, kit, release, publish]
+      force:
+        description: "Redo stages even if their output exists"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: success-agent-daily
+  cancel-in-progress: false
+
+jobs:
+  episode:
+    if: ${{ vars.PODCLICK_ENABLED == 'true' }}
+    name: Produce episode
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+      ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID }}
+      ELEVENLABS_VOICE_ID_2: ${{ vars.ELEVENLABS_VOICE_ID_2 }}
+      ELEVENLABS_MODEL: ${{ vars.ELEVENLABS_MODEL }}
+      ELEVENLABS_ENDPOINT: ${{ vars.ELEVENLABS_ENDPOINT }}
+      PODCLICK_GCS_BUCKET: ${{ vars.PODCLICK_GCS_BUCKET }}
+      PODCLICK_PUBLIC_BASE_URL: ${{ vars.PODCLICK_PUBLIC_BASE_URL }}
+      PODCLICK_AUTO_PUBLISH: ${{ vars.PODCLICK_AUTO_PUBLISH }}
+      PODCLICK_SHOW_IMAGE_URL: ${{ vars.PODCLICK_SHOW_IMAGE_URL }}
+      PODCLICK_SHOW_OWNER_EMAIL: ${{ vars.PODCLICK_SHOW_OWNER_EMAIL }}
+      PODCLICK_VIDEO: ${{ vars.PODCLICK_VIDEO }}
+      PODCLICK_AVATAR_MODE: ${{ vars.PODCLICK_AVATAR_MODE }}
+      HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
+      HEYGEN_AVATAR_ID: ${{ vars.HEYGEN_AVATAR_ID }}
+      HEYGEN_ENGINE: ${{ vars.HEYGEN_ENGINE }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      YOUTUBE_PRIVACY: ${{ vars.YOUTUBE_PRIVACY }}
+      YOUTUBE_PLAYLIST_ID: ${{ vars.YOUTUBE_PLAYLIST_ID }}
+      GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+    defaults:
+      run:
+        working-directory: episode-builder
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve episode date
+        id: date
+        env:
+          INPUT_DATE: ${{ inputs.date }}
+        run: |
+          if [ -n "$INPUT_DATE" ]; then d="$INPUT_DATE"; else d="$(TZ=America/Denver date +%F)"; fi
+          echo "date=$d" >> "$GITHUB_OUTPUT"
+
+      - name: Auth to GCP (service-account key)
+        if: ${{ env.GCP_SA_KEY != '' }}
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Auth to GCP (Workload Identity Federation)
+        if: ${{ env.GCP_SA_KEY == '' }}
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Enforce storage and daily generation limits
+        env:
+          STAGE: ${{ inputs.stage || 'all' }}
+        run: bun run cost-guard.ts --stage "$STAGE"
+
+      - name: Install Chromium (article screenshots and video frames)
+        if: ${{ vars.PODCLICK_VIDEO != 'false' }}
+        run: bunx playwright install --with-deps chromium
+
+      - name: Fetch theme music (Suno cuts), logo and host photo from the bucket
+        run: |
+          mkdir -p assets
+          gcloud storage cp "gs://${PODCLICK_GCS_BUCKET}/assets/*.mp3" assets/ || echo "No music in gs://${PODCLICK_GCS_BUCKET}/assets yet; producing voice-only."
+          gcloud storage cp "gs://${PODCLICK_GCS_BUCKET}/assets/logo.png" "gs://${PODCLICK_GCS_BUCKET}/assets/host.jpg" assets/ || echo "No logo/host photo yet; video uses the text brand."
+
+      - name: Run pipeline
+        env:
+          EPISODE_DATE: ${{ steps.date.outputs.date }}
+          STAGE: ${{ inputs.stage || 'all' }}
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: bun run run.ts --date "$EPISODE_DATE" --stage "$STAGE" $FORCE
+
+      - name: Job summary
+        if: always()
+        env:
+          EPISODE_DATE: ${{ steps.date.outputs.date }}
+        run: |
+          dir=".episodes/$EPISODE_DATE"
+          {
+            echo "## Success Agent Daily · $EPISODE_DATE"
+            if [ -f "$dir/meta.json" ]; then echo '```json'; cat "$dir/meta.json"; echo '```'; fi
+            if [ -f "$dir/show-notes.md" ]; then echo "### Show notes"; cat "$dir/show-notes.md"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the episode files for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: podclick-${{ steps.date.outputs.date }}
+          path: |
+            episode-builder/.episodes/${{ steps.date.outputs.date }}/*.mp3
+            episode-builder/.episodes/${{ steps.date.outputs.date }}/*.mp4
+            episode-builder/.episodes/${{ steps.date.outputs.date }}/*.jpg
+            episode-builder/.episodes/${{ steps.date.outputs.date }}/*.md
+            episode-builder/.episodes/${{ steps.date.outputs.date }}/*.json
+            episode-builder/.episodes/${{ steps.date.outputs.date }}/*.txt
+          retention-days: 14
+          if-no-files-found: ignore

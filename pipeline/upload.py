@@ -23,7 +23,7 @@ async def upload_episode(
     mp3_path: str,
     title: str,
     description: str,
-    episode_number: int,
+    episode_number: Optional[int],
     private: bool = False,
     progress_cb: Optional[Callable[[str], None]] = None,
 ) -> dict:
@@ -65,12 +65,15 @@ async def upload_episode(
         # '@' as "load from file", and description is HTML (starts with '<h2>').
         "--form-string", f"title={title}",
         "--form-string", f"description={description or ''}",
-        "--form-string", f"episode_number={episode_number}",
         "--form-string", f"private={private_str}",
         "--form-string", "explicit=false",
         "-F", f"audio_file=@{mp3_path};type=audio/mpeg",
         ep_url,
     ]
+    if episode_number:
+        # None/0 leaves Buzzsprout's episode number blank (daily-show episodes
+        # must not take numbers from the interview run).
+        cmd[-2:-2] = ["--form-string", f"episode_number={episode_number}"]
 
     loop = asyncio.get_event_loop()
 

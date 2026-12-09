@@ -947,11 +947,85 @@ Notes:
   An edited email_body is persisted back to the action payload before sending so the record matches.
 ```
 
+### Show schedules — `shows/*.json` lined up on the Content Board (2026-12-08)
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/calendar/show-schedule` | Schedule summary; with `?date=YYYY-MM-DD` also the planned episode for that day |
+| POST | `/api/calendar/import-show-schedule` | Create one draft podcast post per episode (only the missing ones) |
+
+```json
+GET /api/calendar/show-schedule?date=2026-12-14   (optional: &slug=success_agent_daily)
+Response: { "ok": true,
+            "schedule": { "show", "feed", "cadence", "episodes": 65, "first_date", "last_date",
+                          "publish_time": "06:00", "timezone": "America/Denver", "bench": 24 },
+            "episode": { "episode": 1, "date", "weekday", "segment", "title", "main_event",
+                         "headlines": [], "do_this_today", "anchors": [], "evergreen", "heading" } | null }
+Errors:   404 { ok:false, error } — unknown slug / missing or malformed file
+
+POST /api/calendar/import-show-schedule
+Request:  { "slug": "success_agent_daily", "dry_run": false, "include_past": false }   (all optional)
+Response: { "ok": true, "dry_run": false, "schedule": {...summary},
+            "created": [ { "episode", "date", "id" } ]        // "would_create" when dry_run
+            "skipped": [ { "episode", "date", "reason": "already on the board" | "in the past" } ] }
+Notes:
+  Schedules live in shows/<slug>.json (exported from episode-builder/calendar.ts by
+  `cd episode-builder && bun run export-schedule.ts`). Logic in services/show_schedule.py.
+  Post: bucket='podcast', source='manual', status='draft', scheduled_at = publish_time in the
+  schedule's timezone (06:00 America/Denver = 13:00 UTC in winter), base_caption = the plan
+  (🎙️ <show> · Ep N — <title>, segment, Main Event, headlines, Do This Today, dates to verify).
+  Idempotent: an episode is skipped when a podcast post on the same local date mentions the
+  show name (survives hand edits to the rest of the caption). Past dates skipped unless include_past.
+  Drafts only — nothing is published.
+```
+
+### Daily-show pickup — finished episode → Buzzsprout (2026-12-08)
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/daily-show/pickup` | Where a day's Success Agent Daily episode stands (`?date=YYYY-MM-DD`, default today in show time) |
+| POST | `/api/daily-show/pickup` | Pull that day's episode from the bucket, upload it to Buzzsprout privately, line up the release |
+
+```json
+GET /api/daily-show/pickup?date=2026-12-14
+Response: { "ok": true, "date", "enabled": bool, "bucket": "https://storage.googleapis.com/<bucket>" | null,
+            "record": { "status": "uploading|uploaded|queued|failed", "title", "attempts",
+                        "buzzsprout_episode_id", "queue_entry_id", "release_at", "error" } | null }
+
+POST /api/daily-show/pickup
+Request:  { "date": "2026-12-14", "force": false }
+Response: { "ok": true|false, "status": "queued|already|not_ready|no_episode|no_bucket|busy|stuck|failed",
+            "date", "message"?, ...record }
+Errors:   400 bad date · 502 when the Buzzsprout upload failed
+Notes:
+  Reads <bucket>/drafts/<date>/buzzsprout.json + episode.mp3 (written by episode-builder/).
+  Uploads with private=true and a blank episode number, then add_to_queue(job_id=
+  "success_agent_daily:<date>", source="automation") at the schedule's publish time (06:00
+  America/Denver) or now+2 min if that passed; the release worker flips it public.
+  Automatic: the release worker calls services/daily_show_pickup.tick() each pass when
+  DAILY_SHOW_PICKUP=true — weekdays with a planned episode, 04:00–11:00 show time, every 5 min
+  until the draft lands, 3 tries on failure. Automatic pickup skips a build whose built_at is
+  more than 8 h before the release (an old test run); the button with force takes it anyway. "uploading" (interrupted) is never retried
+  automatically: force only after checking Buzzsprout. State: data/daily_show_pickups.json.
+  Env: DAILY_SHOW_PICKUP, PODCLICK_GCS_BUCKET or PODCLICK_PUBLIC_BASE_URL.
+  Private storage: PODCLICK_GCS_IMPERSONATE_SERVICE_ACCOUNT selects a bucket-only reader.
+  Local gcloud must be signed in and allowed to impersonate it; tokens cache for <=45 minutes.
+  PODCLICK_GCLOUD_PATH optionally overrides the executable. Renew expired sessions with gcloud
+  auth login. Optional legacy PODCLICK_GCS_CREDENTIALS_FILE selects an ignored service-account
+  JSON file instead (relative to repo root); impersonation takes precedence. Google auth is sent only to the configured
+  storage.googleapis.com bucket; redirects are not followed with credentials. A private 403
+  is a failure, while 404 means not ready. Custom public-base hosts receive no Google token.
+```
+
 ### POST /api/studio/re-daily-brief
 ```json
 Request:  { "topic": "", "length_min": 20, "add_to_board": true, "date": "YYYY-MM-DD" }  (all optional)
 Response: { "ok": true, "title", "hook", "script", "word_count", "est_minutes",
-            "used_foundation", "sample_count", "post_id" }
+            "used_foundation", "sample_count", "post_id", "planned_episode" }
+Show plan (2026-12-08): when `date` has a lined-up show episode (shows/success_agent_daily.json)
+  and `topic` is blank, the episode's plan is the script's focus, length defaults to the
+  schedule's length_min (30), the title is "<show> · Ep N — <title>", and add_to_board reuses
+  that day's lined-up draft instead of creating a duplicate. 400 on a malformed date.
 Notes:
   Generates a teleprompter-ready 15–30 min RE Daily Brief podcast script in the host's
   Foundation voice (get_brand_context, task_type=podcast_script_outline, claude-sonnet-4-5,

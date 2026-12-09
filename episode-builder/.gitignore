@@ -1,0 +1,5 @@
+# Daily episode work folders (audio, video, scripts) and local music/art.
+.episodes/
+assets/*
+!assets/README.md
+node_modules/
