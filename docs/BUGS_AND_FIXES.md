@@ -2793,3 +2793,22 @@ and workflow access; set the bucket in GitHub and local Podclick; test a private
 draft end to end; enable daily pickup and the weekday workflow on `main`.
 YouTube upload credentials and optional music/brand assets are not yet configured.
 
+
+## 2026-12-09 — Daily-show cloud setup completed and pickup enabled
+
+Supersedes the pending setup status above. Private bucket, repository-bound WIF,
+read-only local impersonation, and cost controls are configured. PRs 13–15 merged.
+169 focused Python tests and 12 Bun tests pass, along with TypeScript/workflow lint.
+
+Production run 48332094709 generated a 28:18 MP3; optional video was slow and the
+workflow was cancelled after audio. Reused its artifact without new AI generation.
+Delivery-only run 48338127369 succeeded through WIF, cost preflight, and private
+upload. Local production reader fetched the complete audio; automatic pickup
+rejected the early test without creating an upload or release-queue record.
+
+Scheduled generation and local pickup are now enabled, recurring video and direct
+YouTube publishing are off. Restarted the existing LaunchAgent after checking no
+active jobs; health OK, pickup enabled with bucket, exactly one port 8765 listener.
+65 planned weekday episodes remain scheduled for 06:00 Mountain starting Dec 14.
+Keep the Mac awake and Podclick running. See DAILY_SHOW_OPERATIONS.md for limits
+and recovery. Google $10 project/$75 account budgets are alerts, not hard caps.

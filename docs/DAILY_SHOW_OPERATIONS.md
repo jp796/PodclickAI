@@ -3,6 +3,10 @@
 Weekdays, December 14, 2026–March 12, 2027. The existing Buzzsprout feed
 releases at 06:00 America/Denver; weekend interviews keep their numbering.
 
+Production is enabled for audio-only episodes (`PODCLICK_VIDEO=false`). Direct
+YouTube publishing is off; local Buzzsprout pickup is on. Theme music and brand
+images are optional and currently unconfigured.
+
 ## Cloud spending controls
 
 The episode builder runs in GitHub Actions. It does not deploy Cloud Run,
