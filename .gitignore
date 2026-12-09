@@ -40,3 +40,6 @@ service_account*.json
 
 # The episode builder commits its lockfile so the scheduled job installs the same versions.
 !episode-builder/bun.lock
+
+# Local read-only episode bucket credential; never committed.
+.secrets/

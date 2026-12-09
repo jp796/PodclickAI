@@ -52,8 +52,17 @@ export const DRAFT_FILES = [
   "chunks.json",
 ] as const;
 
-/** Upload whatever draft files exist. Returns public URLs (the bucket is public-read). */
+export const MAX_DRAFT_BYTES = 1024 * 1024 * 1024;
+
+/** Upload draft files to private storage. Return diagnostic paths, not bearer URLs. */
 export async function uploadDraft(date: string, dir: string): Promise<string[]> {
+  const bytes = DRAFT_FILES.reduce((sum, name) => {
+    const local = path.join(dir, name);
+    return sum + (existsSync(local) ? statSync(local).size : 0);
+  }, 0);
+  if (bytes > MAX_DRAFT_BYTES) {
+    throw new Error("Draft exceeds the 1 GiB per-episode storage limit; nothing uploaded");
+  }
   const b = bucket();
   const urls: string[] = [];
   for (const name of DRAFT_FILES) {
@@ -61,7 +70,7 @@ export async function uploadDraft(date: string, dir: string): Promise<string[]> 
     if (!existsSync(local)) continue;
     const dest = `drafts/${date}/${name}`;
     await b.upload(local, { destination: dest, resumable: name.endsWith(".mp4"), metadata: { cacheControl: "no-cache" } });
-    urls.push(publicUrl(dest));
+    urls.push(`gs://${config.bucket}/${dest}`);
   }
   return urls;
 }
@@ -75,11 +84,17 @@ export async function downloadDraft(date: string, dir: string): Promise<void> {
   }
 }
 
-/** Put an avatar audio clip at a public URL for HeyGen to fetch. */
+/** Give HeyGen time-limited access to this one audio clip; the bucket stays private. */
 export async function stageAvatarAudio(date: string, mp3: string): Promise<string> {
   const dest = `drafts/${date}/avatar/${path.basename(mp3)}`;
-  await bucket().upload(mp3, { destination: dest, resumable: false, metadata: { contentType: "audio/mpeg", cacheControl: "no-cache" } });
-  return publicUrl(dest);
+  const b = bucket();
+  await b.upload(mp3, { destination: dest, resumable: false, metadata: { contentType: "audio/mpeg", cacheControl: "no-cache" } });
+  const [url] = await b.file(dest).getSignedUrl({
+    version: "v4",
+    action: "read",
+    expires: Date.now() + 2 * 60 * 60 * 1000,
+  });
+  return url;
 }
 
 async function readIndex(): Promise<PublishedEpisode[]> {

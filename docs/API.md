@@ -1008,6 +1008,13 @@ Notes:
   more than 8 h before the release (an old test run); the button with force takes it anyway. "uploading" (interrupted) is never retried
   automatically: force only after checking Buzzsprout. State: data/daily_show_pickups.json.
   Env: DAILY_SHOW_PICKUP, PODCLICK_GCS_BUCKET or PODCLICK_PUBLIC_BASE_URL.
+  Private storage: PODCLICK_GCS_IMPERSONATE_SERVICE_ACCOUNT selects a bucket-only reader.
+  Local gcloud must be signed in and allowed to impersonate it; tokens cache for <=45 minutes.
+  PODCLICK_GCLOUD_PATH optionally overrides the executable. Renew expired sessions with gcloud
+  auth login. Optional legacy PODCLICK_GCS_CREDENTIALS_FILE selects an ignored service-account
+  JSON file instead (relative to repo root); impersonation takes precedence. Google auth is sent only to the configured
+  storage.googleapis.com bucket; redirects are not followed with credentials. A private 403
+  is a failure, while 404 means not ready. Custom public-base hosts receive no Google token.
 ```
 
 ### POST /api/studio/re-daily-brief

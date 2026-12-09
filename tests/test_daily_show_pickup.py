@@ -20,6 +20,10 @@ def _isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(pickup_mod, "_last_check", None)
     monkeypatch.setenv("PODCLICK_GCS_BUCKET", "sad-test")
     monkeypatch.delenv("PODCLICK_PUBLIC_BASE_URL", raising=False)
+    monkeypatch.delenv("PODCLICK_GCS_CREDENTIALS_FILE", raising=False)
+    monkeypatch.delenv("PODCLICK_GCS_IMPERSONATE_SERVICE_ACCOUNT", raising=False)
+    monkeypatch.delenv("PODCLICK_GCLOUD_PATH", raising=False)
+    pickup_mod._impersonated_token.cache_clear()
     monkeypatch.setenv("DAILY_SHOW_PICKUP", "true")
     pickup_mod._busy.clear()
 
@@ -196,3 +200,131 @@ def test_old_test_build_is_not_shipped_automatically():
 def test_build_without_timestamp_is_accepted():
     r = run(pickup_mod.pickup(DAY, now=early_morning(), fetch=ready_bucket(built_at=None), upload=FakeBuzzsprout(), queue_release=FakeQueue()))
     assert r["status"] == "queued"
+
+
+def _private_reader(monkeypatch, tmp_path):
+    key = tmp_path / "reader.json"
+    key.write_text("{}")
+    monkeypatch.setenv("PODCLICK_GCS_CREDENTIALS_FILE", str(key))
+    calls = []
+
+    class Credentials:
+        def before_request(self, request, method, url, headers):
+            calls.append((method, url))
+            headers["authorization"] = "Bearer private-test-token"
+
+    monkeypatch.setattr(pickup_mod, "_reader_credentials", lambda *_: Credentials())
+    return calls
+
+
+def _mock_http(monkeypatch, handler):
+    import httpx
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client(transport=httpx.MockTransport(handler), **kwargs))
+
+
+def test_private_fetch_authenticates_metadata_and_streams_audio(monkeypatch, tmp_path):
+    import httpx
+
+    auth_calls = _private_reader(monkeypatch, tmp_path)
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        assert request.headers["authorization"] == "Bearer private-test-token"
+        return httpx.Response(200, content=b"private episode bytes")
+
+    _mock_http(monkeypatch, handler)
+    base = "https://storage.googleapis.com/sad-test/drafts/2026-12-14/"
+    assert run(pickup_mod._http_fetch(base + "buzzsprout.json", None)) == b"private episode bytes"
+    dest = tmp_path / "download" / "episode.mp3"
+    assert run(pickup_mod._http_fetch(base + "episode.mp3", dest)) == b""
+    assert dest.read_bytes() == b"private episode bytes"
+    assert not dest.with_suffix(".mp3.part").exists()
+    assert len(auth_calls) == len(requests) == 2
+
+
+@pytest.mark.parametrize("url", [
+    "https://cdn.example.com/sad-test/episode.mp3",
+    "https://storage.googleapis.com/other-bucket/episode.mp3",
+    "https://storage.googleapis.com.evil.example/sad-test/episode.mp3",
+    "http://storage.googleapis.com/sad-test/episode.mp3",
+])
+def test_reader_token_is_never_sent_to_other_origins_or_buckets(monkeypatch, tmp_path, url):
+    calls = _private_reader(monkeypatch, tmp_path)
+    assert pickup_mod._gcs_headers(url) == {"Cache-Control": "no-cache"}
+    assert calls == []
+
+
+def test_private_fetch_does_not_follow_redirect_or_hide_permission_failure(monkeypatch, tmp_path):
+    import httpx
+
+    _private_reader(monkeypatch, tmp_path)
+    requests = []
+    status = [302]
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(status[0], headers={"location": "https://other.example/episode.mp3"})
+
+    _mock_http(monkeypatch, handler)
+    url = "https://storage.googleapis.com/sad-test/episode.mp3"
+    with pytest.raises(pickup_mod.PickupError, match="Bucket returned 302"):
+        run(pickup_mod._http_fetch(url, None))
+    assert len(requests) == 1
+    status[0] = 403
+    with pytest.raises(pickup_mod.PickupError, match="Bucket returned 403"):
+        run(pickup_mod._http_fetch(url, None))
+    status[0] = 404
+    assert run(pickup_mod._http_fetch(url, None)) is None
+
+
+def test_private_auth_failure_is_reported_without_sensitive_exception_text(monkeypatch, tmp_path):
+    _private_reader(monkeypatch, tmp_path)
+
+    def fail(*_):
+        raise ValueError("secret-private-key-must-not-appear")
+
+    monkeypatch.setattr(pickup_mod, "_reader_credentials", fail)
+    with pytest.raises(pickup_mod.PickupError) as exc:
+        run(pickup_mod._http_fetch("https://storage.googleapis.com/sad-test/episode.mp3", None))
+    assert str(exc.value) == "Private bucket authentication failed (ValueError)"
+
+
+def test_keyless_impersonation_uses_reader_and_caches_short_lived_token(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("PODCLICK_GCS_IMPERSONATE_SERVICE_ACCOUNT", "reader@test.iam.gserviceaccount.com")
+    monkeypatch.setenv("PODCLICK_GCLOUD_PATH", "/test/gcloud")
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append((args, kwargs))
+        return SimpleNamespace(returncode=0, stdout="temporary-test-token\n", stderr="")
+
+    monkeypatch.setattr(pickup_mod.subprocess, "run", fake_run)
+    monkeypatch.setattr(pickup_mod.clock, "time", lambda: 2701)
+    url = "https://storage.googleapis.com/sad-test/drafts/2026-12-14/episode.mp3"
+    assert pickup_mod._gcs_headers(url)["authorization"] == "Bearer temporary-test-token"
+    assert pickup_mod._gcs_headers(url)["authorization"] == "Bearer temporary-test-token"
+    assert len(calls) == 1
+    args, kwargs = calls[0]
+    assert args == ["/test/gcloud", "auth", "print-access-token", "--impersonate-service-account=reader@test.iam.gserviceaccount.com", "--quiet"]
+    assert kwargs == {"capture_output": True, "text": True, "timeout": 30}
+    monkeypatch.setattr(pickup_mod.clock, "time", lambda: 5401)
+    pickup_mod._gcs_headers(url)
+    assert len(calls) == 2
+    assert "authorization" not in pickup_mod._gcs_headers("https://cdn.example.com/file")
+    assert len(calls) == 2
+
+
+def test_impersonation_error_never_exposes_cli_output(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("PODCLICK_GCS_IMPERSONATE_SERVICE_ACCOUNT", "reader@test.iam.gserviceaccount.com")
+    monkeypatch.setattr(pickup_mod.subprocess, "run", lambda *a, **k: SimpleNamespace(
+        returncode=1, stdout="secret-token", stderr="sensitive-provider-details"))
+    with pytest.raises(pickup_mod.PickupError) as exc:
+        pickup_mod._gcs_headers("https://storage.googleapis.com/sad-test/episode.mp3")
+    assert str(exc.value) == "Private bucket impersonation failed; renew gcloud login and verify reader access"

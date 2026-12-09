@@ -44,8 +44,8 @@ thumbnail, script, research brief). Approve it with **Actions → Success
 Agent Daily episode → Run workflow**, stage `publish`, the episode date.
 
 **Podcast feed (Buzzsprout):** Podclick does it. With
-`DAILY_SHOW_PICKUP=true` and `PODCLICK_GCS_BUCKET=<bucket>` in Podclick's
-`.env`, Podclick (running on the iMac) checks the bucket every 5 minutes
+`DAILY_SHOW_PICKUP=true`, `PODCLICK_GCS_BUCKET=<bucket>`, and the read-only
+`PODCLICK_GCS_IMPERSONATE_SERVICE_ACCOUNT` in Podclick's `.env`, Podclick (running on the iMac) checks the bucket every 5 minutes
 from 4 a.m. Mountain on show days, uploads `episode.mp3` to Buzzsprout as a
 private episode with the title and description from `buzzsprout.json`, and
 lines up the 6:00 a.m. release in its queue (cancel or move it there).
@@ -86,20 +86,33 @@ wants to record it himself.
    (square) and `host.jpg` (your headshot) to `gs://<bucket>/assets/`.
    The topic-switch sound is built in; `episode-builder/make-sfx.ts`
    makes a custom one with ElevenLabs if you want.
-4. **Storage bucket** (any Google Cloud project). It must be publicly
-   readable because HeyGen fetches the avatar audio by URL. Make a service
-   account that can write to it and download a JSON key for it:
-   ```bash
-   gcloud storage buckets create gs://podclick-feed --location=us-central1 --uniform-bucket-level-access
-   gcloud storage buckets add-iam-policy-binding gs://podclick-feed --member=allUsers --role=roles/storage.objectViewer
-   gcloud iam service-accounts create podclick-episodes
-   gcloud storage buckets add-iam-policy-binding gs://podclick-feed \
-     --member=serviceAccount:podclick-episodes@<project>.iam.gserviceaccount.com --role=roles/storage.objectAdmin
-   gcloud iam service-accounts keys create podclick-episodes-key.json \
-     --iam-account=podclick-episodes@<project>.iam.gserviceaccount.com
-   ```
-   Paste that file's contents into the `GCP_SA_KEY` secret (step 6), then
-   delete the file. Never commit it.
+4. **Private storage bucket.** Keep uniform bucket-level access and public-access
+   prevention enabled. The GitHub workflow uses Workload Identity Federation
+   (`GCP_WIF_PROVIDER` and `GCP_SERVICE_ACCOUNT_EMAIL`) with a dedicated writer
+   granted `roles/storage.objectAdmin` on this bucket only. It also needs
+   `iam.serviceAccounts.signBlob` on its own service account to create two-hour,
+   read-only avatar-audio URLs for HeyGen. Do not grant public `allUsers` access.
+   The builder uploads draft files only after checking the combined size is at
+   most 1 GiB; it reports `gs://` paths instead of minting public review links.
+
+   Local Podclick uses a **separate read-only service account** with
+   `roles/storage.objectViewer` on this bucket. Set
+   `PODCLICK_GCS_IMPERSONATE_SERVICE_ACCOUNT` to its email in `.env`. Give the
+   authenticated local gcloud user `roles/iam.serviceAccountTokenCreator` on
+   that reader account only. Podclick obtains a short-lived token through
+   `gcloud auth print-access-token --impersonate-service-account=...`, caches it
+   for at most 45 minutes, and never logs tokens or CLI error output.
+   `PODCLICK_GCLOUD_PATH` optionally selects the gcloud executable. If the local
+   Google login expires, run `gcloud auth login` again; pickup reports an auth
+   failure rather than silently treating the episode as missing.
+
+   This reader cannot write objects or deploy compute. No service-account key
+   is needed, and organization restrictions on key creation stay intact.
+   For installations that already permit keys, `PODCLICK_GCS_CREDENTIALS_FILE`
+   remains an optional alternative (ignored file, mode `0600`, relative paths
+   resolve from the repository root). Impersonation takes precedence when both
+   are set. Custom `PODCLICK_PUBLIC_BASE_URL` hosts never receive a Google token.
+
 5. **YouTube (optional).** In Google Cloud Console: enable YouTube Data API
    v3, make an OAuth client (type Desktop app), set the consent screen to
    **In production** (test-mode tokens expire in 7 days), then run
@@ -108,8 +121,8 @@ wants to record it himself.
    default 10,000 daily API units.
 6. **PodclickAI repo on GitHub → Settings → Secrets and variables → Actions**
    (the same values as Podclick's `.env`):
-   - Secrets: `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `GCP_SA_KEY`
-     (step 4), `GCP_PROJECT_ID`, optional
+   - Secrets: `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `GCP_WIF_PROVIDER`,
+     `GCP_SERVICE_ACCOUNT_EMAIL`, `GCP_PROJECT_ID`, optional
      `HEYGEN_API_KEY`, `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`,
      `YOUTUBE_REFRESH_TOKEN`
    - Variables: `PODCLICK_GCS_BUCKET`, `ELEVENLABS_VOICE_ID`, optional

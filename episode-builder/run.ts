@@ -21,7 +21,8 @@ import path from "node:path";
 import { assembleEpisode, chapterStamp, formatDuration, probeSeconds, type TimelinePiece } from "./assemble";
 import { CALENDAR, CALENDAR_END, CALENDAR_START, type CalendarEntry, getCalendarEntry, SLOT_LABELS, validateCalendar, weekdayOf } from "./calendar";
 import { estimateCostUsd } from "./claude";
-import { config, episodeDir, publicUrl, todayInShowTz } from "./config";
+import { config, episodeDir, todayInShowTz } from "./config";
+import { assertAudioBudget } from "./cost-guard";
 import { downloadDraft, publishEpisode, uploadDraft } from "./publish";
 import { research } from "./research";
 import { type AudioChunk, renderAudio, totalCharacters } from "./tts";
@@ -70,7 +71,7 @@ export function episodeDescription(entry: CalendarEntry, script: EpisodeScript, 
     "Sources",
     ...script.sources.map((s) => `- ${s.title}: ${s.url}`),
     "",
-    `Day ${entry.day} of the Success Agent Daily. Researched and voiced with AI tools (${tools.join(", ")}) and reviewed by ${config.hostName}. Not legal, tax or investment advice.`,
+    `Day ${entry.day} of the Success Agent Daily. Researched and voiced with AI tools (${tools.join(", ")}) and produced for ${config.hostName}. Not legal, tax or investment advice.`,
   ]
     .filter((l, i, a) => !(l === "" && a[i - 1] === ""))
     .join("\n");
@@ -127,6 +128,7 @@ async function main() {
   if (want("audio") && redo("episode.mp3")) {
     console.log("→ audio");
     const script = readJson<EpisodeScript>(f("script.json"));
+    assertAudioBudget(script);
     const chunks = await renderAudio(script, f("chunks"));
     const { seconds, timeline } = assembleEpisode(chunks, f("episode.mp3"));
     writeFileSync(f("timeline.json"), JSON.stringify(timeline, null, 2));
@@ -176,7 +178,7 @@ async function main() {
         "",
         "## Files",
         "",
-        ...files.map((n) => `- ${n}${config.bucket ? `: ${publicUrl(`drafts/${date}/${n}`)}` : ""}`),
+        ...files.map((n) => `- ${n}${config.bucket ? `: gs://${config.bucket}/drafts/${date}/${n}` : ""}`),
         "",
         "## Podclick → Buzzsprout (Success Agent Podcast feed)",
         "",

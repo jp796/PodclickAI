@@ -2,7 +2,7 @@
 Daily-show pickup: ship each weekday's finished Success Agent Daily episode to Buzzsprout.
 
 The episode builder (episode-builder/, run by GitHub Actions around 3:17 a.m. Mountain)
-uploads the day's draft to the public bucket:
+uploads the day's draft to the private bucket:
 
     <bucket>/drafts/<date>/episode.mp3
     <bucket>/drafts/<date>/buzzsprout.json   {show, date, episode, title, description, audio}
@@ -22,20 +22,28 @@ move it from the queue before then.
 
 Off unless DAILY_SHOW_PICKUP=true. Bucket: PODCLICK_PUBLIC_BASE_URL, or
 PODCLICK_GCS_BUCKET (→ https://storage.googleapis.com/<bucket>).
+Private access uses PODCLICK_GCS_IMPERSONATE_SERVICE_ACCOUNT (keyless local gcloud),
+or optionally PODCLICK_GCS_CREDENTIALS_FILE, a read-only service-account JSON file.
 
 State lives in data/daily_show_pickups.json, one record per date. A record stuck in
 "uploading" (the app stopped mid-upload) is never retried automatically, because
 Buzzsprout may already hold the episode; check Buzzsprout, then pick it up again with
 force from the Content Board.
 """
+import asyncio
 import html
 import json
 import logging
 import os
 import re
+import shutil
+import subprocess
+import time as clock
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
+from functools import lru_cache
 from typing import Awaitable, Callable, Dict, Optional
+from urllib.parse import urlsplit
 
 from services import show_schedule
 
@@ -154,16 +162,76 @@ def release_at(schedule: Dict, day: str, now: datetime) -> datetime:
     return planned if planned > now else now + timedelta(minutes=2)
 
 
+@lru_cache(maxsize=1)
+def _reader_credentials(filename: str, modified_ns: int):
+    """Cache the read-only token; reloading a rotated file invalidates the cache."""
+    from google.oauth2 import service_account
+
+    return service_account.Credentials.from_service_account_file(
+        filename, scopes=["https://www.googleapis.com/auth/devstorage.read_only"]
+    )
+
+
+@lru_cache(maxsize=1)
+def _impersonated_token(account: str, executable: str, refresh_window: int) -> str:
+    """Mint short-lived read-only account credentials; never expose CLI diagnostics."""
+    result = subprocess.run(
+        [executable, "auth", "print-access-token", "--impersonate-service-account=" + account, "--quiet"],
+        capture_output=True, text=True, timeout=30,
+    )
+    token = result.stdout.strip()
+    if result.returncode or not token or any(c.isspace() for c in token):
+        raise PickupError("Private bucket impersonation failed; renew gcloud login and verify reader access")
+    return token
+
+
+def _gcs_headers(url: str) -> Dict[str, str]:
+    """Authenticate only the configured bucket, never a custom CDN or redirect."""
+    headers = {"Cache-Control": "no-cache"}
+    filename = os.getenv("PODCLICK_GCS_CREDENTIALS_FILE", "").strip()
+    impersonate = os.getenv("PODCLICK_GCS_IMPERSONATE_SERVICE_ACCOUNT", "").strip()
+    bucket = os.getenv("PODCLICK_GCS_BUCKET", "").strip()
+    target = urlsplit(url)
+    if not (filename or impersonate) or not bucket or not (
+        target.scheme == "https" and target.hostname == "storage.googleapis.com"
+        and target.port in (None, 443) and target.username is None
+        and target.path.startswith("/%s/" % bucket)
+    ):
+        return headers
+    try:
+        if impersonate:
+            executable = os.getenv("PODCLICK_GCLOUD_PATH", "").strip() or shutil.which("gcloud") or str(Path.home() / "google-cloud-sdk/bin/gcloud")
+            # Google access tokens last an hour. A 45-minute window bounds cache age.
+            token = _impersonated_token(impersonate, executable, int(clock.time() // (45 * 60)))
+            headers["authorization"] = "Bearer " + token
+            return headers
+        from google.auth.transport.requests import Request
+
+        credential_file = Path(filename).expanduser()
+        if not credential_file.is_absolute():
+            credential_file = _BASE / credential_file
+        credentials = _reader_credentials(str(credential_file), credential_file.stat().st_mtime_ns)
+        credentials.before_request(Request(), "GET", url, headers)
+    except PickupError:
+        raise
+    except Exception as exc:
+        # Provider exceptions may contain sensitive request details; expose only the class.
+        raise PickupError("Private bucket authentication failed (%s)" % type(exc).__name__) from None
+    return headers
+
+
 async def _http_fetch(url: str, dest: Optional[Path]) -> Optional[bytes]:
-    """GET a public bucket object. None on 404 (not uploaded yet); dest streams to disk."""
+    """GET a bucket object. None on 404 (not uploaded yet); dest streams to disk."""
     import httpx
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, read=300.0), follow_redirects=True) as client:
-        async with client.stream("GET", url, headers={"Cache-Control": "no-cache"}) as resp:
-            if resp.status_code in (403, 404):
+    headers = await asyncio.to_thread(_gcs_headers, url)
+    private = any(key.lower() == "authorization" for key in headers)
+    async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, read=300.0), follow_redirects=not private) as client:
+        async with client.stream("GET", url, headers=headers) as resp:
+            if resp.status_code == 404 or (resp.status_code == 403 and not private):
                 return None
             if resp.status_code != 200:
-                raise PickupError("Bucket returned %s for %s" % (resp.status_code, url))
+                raise PickupError("Bucket returned %s" % resp.status_code)
             if dest is None:
                 return await resp.aread()
             dest.parent.mkdir(parents=True, exist_ok=True)
