@@ -76,6 +76,24 @@ promotion or holiday timing before attributing differences to the topic.
 
 Launch is December 14; the first episode reaches seven days on December 21.
 Build a baseline from several releases before shifting the topic mix.
-Native Buzzsprout stats provide the measurement; no automated analytics
-collector or recurring report was added in this change.
+Run the read-only collector with `venv/bin/python -m services.weekly_download_report`.
+It loads local Buzzsprout credentials, discovers the podcast timezone, and saves
+weekly Markdown/JSON plus `latest.md`/`latest.json` beneath
+`data/download_reports/<podcast_id>/`. Optional `--output-dir` copies the Markdown
+report to a delivery folder. No publishing calls or paid AI generation occur.
+
+The weekly Codex heartbeat delivers the report in JP's setup chat on Mondays
+at 09:00 America/Chicago. It requires this Mac and Codex automation execution
+to be available; there is no new PodClick background scheduler or dashboard tab.
+
+Reports cover the previous complete Monday–Sunday in the podcast's timezone.
+Because Buzzsprout's REST API supplies calendar-date aggregates, the first7/30
+metrics include publication day and are calendar-day windows, not exact168/720h
+windows. Missing/unmature windows stay unavailable rather than zero. Report
+failure does not overwrite a successful latest report. The newest14days are
+refreshed each run; older daily counts are cached and can differ from later
+provider revisions. Category medians use daily episodes from the last90days;
+a directional leader requires3matureepisodes in each of at least2categories.
+Other feed episodes/interviews and unmatched downloads are shown separately.
+Topic labels are inferred and should be reviewed for mixed subjects.
 Reference: https://www.buzzsprout.com/features/podcast-statistics

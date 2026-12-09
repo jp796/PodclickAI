@@ -2832,3 +2832,14 @@ February 2 investor-agent feature. Documented comparison of first-7-day and
 first-30-day Buzzsprout downloads, separating weekday shows from interviews.
 This is an editorial/documentation update; no paid generation or new analytics
 collector. Existing launch and cost-control switches remain unchanged.
+
+## 2026-12-09 — Weekly Buzzsprout topic-performance report
+
+Added `services/weekly_download_report.py`, a read-only CLI using aggregate
+Buzzsprout download stats. It compares complete weekly periods, separates daily
+episodes from other feed content, and reports mature first7/30calendar-day
+windows and topic medians. No historical comparison is presented as zero when
+data is absent; insufficient cohorts do not produce a winning-topic claim.
+Reports and daily cache live under data/download_reports/. No UI tab, publishing
+call, cloud deployment, or second app worker. Ten focused aggregation/privacy/
+window tests passed; weekly delivery uses the Codex automation in the setup chat.
