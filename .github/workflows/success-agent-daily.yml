@@ -25,6 +25,11 @@ name: Success Agent Daily episode
 #                logo.png, host.jpg (all optional)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/success-agent-daily.yml'
+      - 'episode-builder/**'
   schedule:
     # Monday to Friday, 10:17 UTC = 3:17 a.m. Mountain Standard Time (4:17 a.m. during
     # daylight time), so a ~90-minute run with video lands before 6 a.m. Off the top of
@@ -53,8 +58,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    if: ${{ github.event_name == 'push' }}
+    name: Validate episode builder
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: episode-builder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test cost-guard.test.ts publish.test.js
+
   episode:
-    if: ${{ vars.PODCLICK_ENABLED == 'true' }}
+    if: ${{ github.event_name != 'push' && vars.PODCLICK_ENABLED == 'true' }}
     name: Produce episode
     runs-on: ubuntu-latest
     timeout-minutes: 150
