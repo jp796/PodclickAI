@@ -2771,3 +2771,25 @@ failures (markdown_it / googleapiclient not installed in the test venv), nothing
 `main.py`, `frontend/calendar.html`, `.env.example`, `episode-builder/run.ts`,
 `episode-builder/publish.ts`, `tests/test_daily_show_pickup.py`, `docs/API.md`, `docs/FRONTEND.md`
 
+## 2026-12-09 — Daily-show setup verification and Bun compatibility
+
+- The workflow pinned Bun 1.3.12, which rejects the committed version-2 lockfile.
+  Pinned Bun 1.4.4 and documented the matching local requirement. Frozen installation
+  and TypeScript checks pass without changing the dependency lockfile.
+- Focused regression suite: 160 passing across show schedules, daily pickup, the
+  calendar page, and the release scheduler.
+- Imported all 65 weekday episodes into the running Content Board as drafts.
+  A second dry-run reports 0 new / 65 skipped. The browser shows the December
+  episodes at 7 a.m. Central (6 a.m. Mountain).
+- Confirmed the configured ElevenLabs voice can generate a private audio sample.
+  Read-only account/voice probes return `missing_permissions`; this does not
+  prevent the configured text-to-dialogue endpoint from generating audio.
+- GitHub provider secrets and voice/avatar variables are configured. Scheduled
+  builds and automatic YouTube publishing remain disabled pending cloud storage
+  authentication and a full private end-to-end episode check.
+
+Remaining: renew Google Cloud CLI authentication; provision the episode bucket
+and workflow access; set the bucket in GitHub and local Podclick; test a private
+draft end to end; enable daily pickup and the weekday workflow on `main`.
+YouTube upload credentials and optional music/brand assets are not yet configured.
+

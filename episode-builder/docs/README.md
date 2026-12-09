@@ -127,6 +127,9 @@ wants to record it himself.
 
 ## Run it locally
 
+Use Bun 1.4.4 (also pinned in GitHub Actions). The committed version-2
+lockfile requires Bun 1.4 or newer.
+
 Keys come from Podclick's `.env` automatically (anything you `export` in
 the shell wins). Output lands in `episode-builder/.episodes/<date>/`.
 
