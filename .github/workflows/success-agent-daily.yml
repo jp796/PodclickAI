@@ -169,7 +169,15 @@ jobs:
           EPISODE_DATE: ${{ steps.date.outputs.date }}
           STAGE: ${{ inputs.stage || 'all' }}
           FORCE: ${{ inputs.force && '--force' || '' }}
-        run: bun run run.ts --date "$EPISODE_DATE" --stage "$STAGE" $FORCE
+        run: |
+          if [ "$STAGE" = "release" ]; then
+            [[ "$EPISODE_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || exit 1
+            dir=".episodes/$EPISODE_DATE"
+            mkdir -p "$dir"
+            gcloud storage rsync --recursive --exclude='^avatar/.*' "gs://${PODCLICK_GCS_BUCKET}/drafts/$EPISODE_DATE" "$dir"
+            test -s "$dir/episode.mp3" && test -s "$dir/buzzsprout.json"
+          fi
+          bun run run.ts --date "$EPISODE_DATE" --stage "$STAGE" $FORCE
 
       - name: Job summary
         if: always()
