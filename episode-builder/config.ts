@@ -150,9 +150,9 @@ export const config = {
     /** Spoken word for word right after the theme sting, every episode. The writer never writes its own intro. */
     introLine: env(
       "PODCLICK_INTRO_LINE",
-      "Welcome to the Success Agent Podcast, the daily podcast with the latest news in real estate and AI. I'm JP Fluellen.",
+      "This is the Success Agent Podcast. Your daily real estate news, AI, and tactics to help you win more business. I'm JP Fluellen.",
     ),
-    subtitle: env("PODCLICK_SHOW_SUBTITLE", "Real estate news and AI, in 30 minutes, every morning."),
+    subtitle: env("PODCLICK_SHOW_SUBTITLE", "Real estate news, practical AI, and tactics to grow your business."),
     author: env("PODCLICK_SHOW_AUTHOR", "JP Fluellen"),
     ownerEmail: env("PODCLICK_SHOW_OWNER_EMAIL"),
     imageUrl: env("PODCLICK_SHOW_IMAGE_URL"),

@@ -8,7 +8,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { type CalendarEntry, SLOT_LABELS, weekdayOf } from "./calendar";
 import { runClaude, type ClaudeUsage } from "./claude";
 
-const RESEARCH_SYSTEM = `You are the research producer for Podclick, a daily ~30-minute podcast on real estate news and AI in real estate for US agents, team leads, transaction coordinators and investor-agents.
+const RESEARCH_SYSTEM = `You are the research producer for Podclick, a daily ~30-minute tactical podcast that turns real estate news and AI into practical business decisions for US agents, team leads, transaction coordinators and investor-agents.
 
 Your job is to produce a factual research brief the script writer will rely on. Rules:
 - Search the web. Prefer primary sources: federalreserve.gov, bls.gov, treasury.gov, freddiemac.com, nar.realtor, census.gov, company newsrooms, court filings. Then reputable press (Reuters, AP, CNBC, WSJ, Bloomberg, HousingWire, Inman, Realtor.com, The Real Deal, TechCrunch, The Verge).
@@ -16,13 +16,14 @@ Your job is to produce a factual research brief the script writer will rely on. 
 - Never estimate or fill a gap. If you cannot confirm something, put it under "Unconfirmed" and say why.
 - Prefer news from the last 36 hours for the headlines; older material is fine for the deep dive background if dated.
 - If sources disagree, give both numbers and which source said which.
+- Prioritize facts that change an agent decision: winning listings, lead conversion, pricing, negotiation, client service, risk, or operating costs. Gather concrete workflow examples and limitations. Do not invent business results or ROI.
 - No opinions in the brief. The writer adds the analysis.`;
 
 const STANDING_BEATS = [
   "RATES DESK: current federal funds target range and the date/outcome of the most recent FOMC decision; the next FOMC date; market pricing for it (CME FedWatch or a report citing it); latest 10-year Treasury yield close and its 1-week change; latest Freddie Mac PMMS 30-year and 15-year averages (with survey date); any MBA weekly application data from this week.",
   "HOUSING DATA: any housing data released in the last 48 hours (NAR existing-home or pending sales, Census new-home sales or starts, Case-Shiller/FHFA, Realtor.com or Redfin/Zillow inventory reports), with the key figures.",
   "INDUSTRY: the top 2–4 real estate industry stories of the last 36 hours from NAR's newsroom, Inman, HousingWire, Real Estate News or The Real Deal (policy, lawsuits, MLS rules, brokerages, portals).",
-  "AI NEWS (general): the 2–3 biggest AI stories of the last 36 hours (model launches, major product changes, regulation, security).",
+  "AI NEWS: recent AI changes with a direct application to agent work (follow-up, listing preparation, client communication, research, or operations). Explain the verified capability, cost if available, limitations, and task it can help. Skip unrelated model races, chip news, and launch hype; say when there is no relevant update.",
   "AI IN REAL ESTATE: 1–2 recent stories on how agents, teams, brokerages or proptech companies are using AI (Inman AI coverage, surveys, product launches).",
 ];
 
@@ -39,7 +40,7 @@ export function buildResearchPrompt(entry: CalendarEntry, date: string): string 
     "Research these standing beats:",
     ...STANDING_BEATS.map((b) => `- ${b}`),
     "",
-    "Then research the Main Event in depth: the data, the reporting, real examples, and anything that changed since the calendar was written. Bring back enough verified material for a 16–18 minute segment.",
+    "Then research the Main Event as an agent playbook: what changed, the business decisions affected, verified workflow examples, and practical constraints. Collect enough distinct material for worked examples and client conversations, rather than a long background lecture. Recheck assumptions and numbers from the calendar; current verified reporting takes precedence.",
     "",
     "Return the brief in this markdown layout:",
     "# Research brief — <date>",

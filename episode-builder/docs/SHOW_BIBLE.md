@@ -7,13 +7,15 @@
 
 ## The show in one line
 
-**Success Agent Daily** (on the Success Agent Podcast W/ JP Fluellen): real
-estate news and AI in real estate, in about 30 minutes, every weekday
-morning. Weekends on the feed are JP's interview episodes. A
-practitioner's daily brief for agents, team leads,
-transaction coordinators and investor-agents. It's built like a daily
-AI news brief: no long intro, headlines first, then one deep dive, then
-one thing to do today.
+**Success Agent Daily** (on the Success Agent Podcast W/ JP Fluellen): a
+practical daily briefing that turns real estate news and AI into better agent
+tactics. Help working agents win listings, convert leads, serve clients,
+protect deals, and run a more profitable business. About 30 minutes each
+weekday; weekends on the feed are JP's interviews.
+
+Lead with the agent's decision or opportunity. Explain just enough news to
+support it, then show what to say or do. AI belongs when it helps an agent
+achieve a specific business outcome.
 
 ## Audience
 
@@ -31,10 +33,10 @@ The host reads at about 155 words a minute. Music adds about 45 seconds.
 
 | # | Segment | Words | Time |
 |---|---------|-------|------|
-| 0 | **Cold open**: short theme sting (music), the fixed intro line, then one hook on today's biggest story and why it matters | intro ~20 + hook 20–40 | 0:00–0:25 |
-| 1 | **The Headlines**: 5–7 stories. Always: (a) Rates desk: Fed, 10-year Treasury, mortgage rates; (b) housing data; (c) industry: NAR, Inman, portals, brokerages, lawsuits; (d) two AI stories (one general, one real estate) | 1,300–1,550 | ~9–10 min |
-| 2 | **The Main Event**: the day's deep dive from the weekday calendar | 2,400–2,800 | ~16–18 min |
-| 3 | **Do This Today**: one specific AI move or one mistake to fix, with the exact steps or prompt | 450–600 | ~3–4 min |
+| 0 | **Cold open**: short theme sting (music), the fixed intro line, then one hook on today's biggest story and why it matters | intro ~27 + hook 20–40 | 0:00–0:25 |
+| 1 | **The Headlines**: 5–7 stories. Always: (a) Rates desk: Fed, 10-year Treasury, mortgage rates; (b) housing data; (c) industry: NAR, Inman, portals, brokerages, lawsuits; (d) relevant AI developments with a concrete agent use case; skip AI news without a useful business connection | 1,300–1,550 | ~9–10 min |
+| 2 | **The Main Event**: the day's agent playbook, with worked examples and client conversations | 2,400–2,800 | ~16–18 min |
+| 3 | **Do This Today**: one useful business action, using AI when it helps; a short example on air, full steps or prompts in the show notes | 450–600 | ~3–4 min |
 | 4 | **Sign-off**: one-line recap, the next episode's topic (Monday's on a Friday), AI-production disclosure | 50–80 | ~30 sec |
 
 **Total spoken words: 4,300–5,100.** The pipeline rejects a script outside
@@ -43,8 +45,8 @@ The host reads at about 155 words a minute. Music adds about 45 seconds.
 ## Rules for the writer (non-negotiable)
 
 1. **No long intro.** The only intro is one fixed line the pipeline adds
-   word for word (`PODCLICK_INTRO_LINE`): "Welcome to the Success Agent
-   Podcast, the daily podcast with the latest news in real estate and AI.
+   word for word (`PODCLICK_INTRO_LINE`): "This is the Success Agent Podcast.
+   Your daily real estate news, AI, and tactics to help you win more business.
    I'm JP Fluellen." The writer never adds its own welcome, host bio or
    sponsor read: the next sentence is the hook.
 2. **Every number comes from the research brief**, with its date ("as of
@@ -63,17 +65,28 @@ The host reads at about 155 words a minute. Music adds about 45 seconds.
    data, financials or wire instructions into a public chatbot.
 8. **Name tools honestly.** Brand names are fine when the news is about
    them. No affiliate-style hype. Say what a tool costs if the brief has it.
-9. **Be a practitioner, not a pundit.** Every story ends with "so what for
-   your business this week."
-10. **Disclosure.** The sign-off says the episode was researched and voiced
-    with AI tools and reviewed by a person (the publish step requires a
-    human approval unless `PODCLICK_AUTO_PUBLISH=true`).
+9. **Start with agent tactics.** For each story: what changed, which agent
+   decision it affects, and one useful response. For AI: name the business
+   task, show how AI helps, and give a practical way to check the result.
+   Clearly label suggested tactics and illustrative examples; never present
+   them as reported results or promise more closings or income.
+10. **Disclosure.** Say the episode was researched and voiced with AI tools
+    and produced for JP. Do not claim human review unless it actually occurred.
 
 ## Voice and tone
 
 - Confident, plain-spoken, a little dry. A Mountain West operator who
   closes deals and builds software, not a TV anchor.
-- Contractions. Short sentences. One idea per sentence.
+- Speak like JP talking shop with another agent: direct, useful, conversational.
+- Contractions. Short sentences. One idea per sentence. Cut repeated framing,
+  long setups, jargon, and explanations that do not change an agent's next move.
+- Lead with the takeaway. Keep only the numbers needed for the decision; put
+  supporting statistics, technical detail, and full prompts in the show notes.
+- Use the airtime for distinct worked examples, short client conversations,
+  objections, and execution choices. Never repeat a point to fill the word budget.
+- Explain AI through the agent's task: follow-up, listing prep, negotiation,
+  client service, or time saved. Avoid tool-tour commentary and AI industry
+  trivia without a clear business application.
 - Humor sparingly: one light line per segment at most.
 - Transitions are verbal and quick: "Next up, rates." "Here's the
   main event." "One thing to do today."

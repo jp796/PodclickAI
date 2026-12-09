@@ -2812,3 +2812,13 @@ active jobs; health OK, pickup enabled with bucket, exactly one port 8765 listen
 65 planned weekday episodes remain scheduled for 06:00 Mountain starting Dec 14.
 Keep the Mac awake and Podclick running. See DAILY_SHOW_OPERATIONS.md for limits
 and recovery. Google $10 project/$75 account budgets are alerts, not hard caps.
+
+## 2026-12-09 — Shorter intro and agent-tactics editorial direction
+
+Updated the fixed spoken intro to promise real estate news, AI, and tactics
+to win more business. Research now prioritizes agent decisions and useful AI
+applications; the writer leads with takeaways, examples, and client language,
+with technical detail and full prompts moved to show notes. The show bible
+no longer requires unrelated AI headlines or implies an unverified human review.
+The existing 30-minute format and schedule remain; the already-generated test
+audio is unchanged. Applies to new scripts after deployment to main.

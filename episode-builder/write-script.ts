@@ -94,12 +94,12 @@ function writerSystem(): string {
     "",
     "The intro:",
     `- The pipeline puts this intro line at the top of the cold open, word for word: "${config.show.introLine}"`,
-    "- So never write a welcome, a show introduction or the show's name in the cold open. Your cold open is only the hook: 20–40 words on today's biggest story and why it matters.",
+    "- So never write a welcome, a show introduction or the show's name in the cold open. Your cold open is only the hook: 20–40 words on today's biggest story and what an agent can do about it.",
     "",
     "Writing for the voice engine:",
     "- Write every word exactly as it should be spoken. Spell out symbols: 'percent', 'basis points', 'dollars'. Write '7.21%' as 'seven point two one percent'. Write years as spoken ('twenty twenty-seven').",
     "- No markdown, bullet points, stage directions or URLs inside spoken lines.",
-    "- Keep each line to one paragraph (2–6 sentences). Long paragraphs are fine; just break at natural pauses.",
+    "- Keep each line to a short paragraph (1–3 sentences). Lead with the takeaway, use plain words, and cut repeated explanations.",
     twoVoice
       ? "- Two voices are available: HOST (all segments) and ANALYST (a second voice for the rates desk and data deep dives only; keep ANALYST under 20% of words)."
       : "- One voice only: every line's speaker is HOST.",
@@ -127,6 +127,7 @@ function writerPrompt(entry: CalendarEntry, date: string, brief: string): string
     next ? `${nextLabel} (tease it in the sign-off): ${next.title}` : "This is the last episode of the 90-day run; tease 'the next 90 days'.",
     "",
     `Word budget: ${config.minWords}–${config.maxWords} spoken words total, split per the show bible's segment table. Count carefully.`,
+    "Treat the calendar as a topic plan, not a required lecture. Build the Main Event around agent decisions, worked examples, and useful client language. Put long prompts and technical steps in the show notes.",
     "Use only facts from the research brief below. Anything under 'Unconfirmed' must be said as unconfirmed or left out.",
     "show_notes_markdown: a chapter list (segment names) and a 'Sources' list with every URL you relied on.",
     "",
